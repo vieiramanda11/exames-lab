@@ -1,7 +1,7 @@
 "use client";
 
 import { clsx } from "clsx";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   CartesianGrid,
   Line,
@@ -19,6 +19,8 @@ type GroupedExam = {
   examType: string;
   reports: ExamReport[];
 };
+
+type TrendMode = "absolute" | "normalized";
 
 function formatDate(isoDate: string): string {
   return new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" }).format(
@@ -91,24 +93,11 @@ function statusClass(status: ExamItem["status"]): string {
 
 export function ExamsDashboard() {
   const [reports, setReports] = useState<ExamReport[]>([]);
-  const [importText, setImportText] = useState("");
   const [importError, setImportError] = useState("");
   const [importSuccess, setImportSuccess] = useState("");
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [trendMode, setTrendMode] = useState<TrendMode>("absolute");
 
   useEffect(() => {
-    const stored = window.localStorage.getItem("blood-exams-reports");
-    if (stored) {
-      try {
-        const parsed = parseImportedReports(JSON.parse(stored));
-        setReports(parsed);
-        setImportSuccess("Dados restaurados do navegador.");
-        return;
-      } catch {
-        window.localStorage.removeItem("blood-exams-reports");
-      }
-    }
-
     void importFromDefaultFile();
   }, []);
 
@@ -128,17 +117,6 @@ export function ExamsDashboard() {
     setImportError("");
   }
 
-  function importFromText(rawJson: string) {
-    try {
-      const parsed = parseImportedReports(JSON.parse(rawJson));
-      persistReports(parsed);
-      setImportFeedback(`Importacao concluida: ${parsed.length} relatorios carregados.`);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Falha ao importar JSON.";
-      setImportFeedback(message, true);
-    }
-  }
-
   async function importFromDefaultFile() {
     try {
       const response = await fetch("/exams.json", { cache: "no-store" });
@@ -146,9 +124,10 @@ export function ExamsDashboard() {
         throw new Error("Arquivo /exams.json nao encontrado. Coloque seu arquivo na pasta public.");
       }
 
-      const json = await response.text();
-      setImportText(json);
-      importFromText(json);
+      const json = (await response.json()) as unknown;
+      const parsed = parseImportedReports(json);
+      persistReports(parsed);
+      setImportFeedback(`Dados atualizados: ${parsed.length} relatorios carregados.`);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Falha ao carregar /exams.json.";
       setImportFeedback(message, true);
@@ -223,13 +202,16 @@ export function ExamsDashboard() {
 
         const min = item.reference.type === "range" ? item.reference.min : undefined;
         const max = item.reference.type === "range" ? item.reference.max : undefined;
+        const hasComparableRange = typeof min === "number" && typeof max === "number" && max > min;
 
         return {
           date: report.collectedAt,
           dateLabel: formatDate(report.collectedAt),
           value: item.valueNumeric,
+          normalizedValue: hasComparableRange ? (item.valueNumeric - min) / (max - min) : null,
           status: item.status,
           unit: item.unit ?? "",
+          labName: report.labName,
           min,
           max,
         };
@@ -237,33 +219,68 @@ export function ExamsDashboard() {
       .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
   }, [selectedExamGroup, selectedItemKey]);
 
+  const chartData = useMemo(() => {
+    return timeline
+      .map((entry) => ({
+        ...entry,
+        chartValue: trendMode === "absolute" ? entry.value : entry.normalizedValue,
+      }))
+      .filter((entry): entry is (typeof timeline)[number] & { chartValue: number } => typeof entry.chartValue === "number");
+  }, [timeline, trendMode]);
+
   const trendSummary = useMemo(() => {
-    if (timeline.length < 2) {
+    if (chartData.length < 2) {
       return null;
     }
 
-    const current = timeline[timeline.length - 1];
-    const previous = timeline[timeline.length - 2];
-    const delta = current.value - previous.value;
+    const current = chartData[chartData.length - 1];
+    const previous = chartData[chartData.length - 2];
+    const delta = current.chartValue - previous.chartValue;
 
     return {
       delta,
       direction: delta > 0 ? "subiu" : delta < 0 ? "caiu" : "estavel",
-      unit: current.unit,
+      unit: trendMode === "absolute" ? current.unit : "% da faixa",
     };
-  }, [timeline]);
+  }, [chartData, trendMode]);
 
-  const refBand = useMemo(() => {
-    const first = timeline[0];
-    if (!first) {
+  const absoluteRefBand = useMemo(() => {
+    const ranges = timeline.filter(
+      (entry): entry is (typeof timeline)[number] & { min: number; max: number } =>
+        typeof entry.min === "number" && typeof entry.max === "number",
+    );
+
+    if (!ranges.length) {
       return null;
     }
 
-    if (typeof first.min !== "number" || typeof first.max !== "number") {
+    const first = ranges[0];
+    const sameRange = ranges.every((entry) => entry.min === first.min && entry.max === first.max);
+    if (!sameRange) {
       return null;
     }
 
     return { min: first.min, max: first.max };
+  }, [timeline]);
+
+  const refBand = useMemo(() => {
+    if (trendMode === "normalized") {
+      return { min: 0, max: 1 };
+    }
+
+    return absoluteRefBand;
+  }, [absoluteRefBand, trendMode]);
+
+  const hasReferenceDivergence = useMemo(() => {
+    const signatures = new Set<string>();
+
+    for (const entry of timeline) {
+      if (typeof entry.min === "number" && typeof entry.max === "number") {
+        signatures.add(`${entry.min}:${entry.max}`);
+      }
+    }
+
+    return signatures.size > 1;
   }, [timeline]);
 
   if (!selectedExamGroup) {
@@ -276,24 +293,10 @@ export function ExamsDashboard() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">Entrada de dados</p>
-            <h2 className="mt-1 text-lg font-semibold text-slate-900">Importe seu JSON de exames</h2>
-            <p className="text-sm text-slate-500">Aceita array de relatorios ou objeto com campo reports.</p>
+            <h2 className="mt-1 text-lg font-semibold text-slate-900">Dados carregados via /exams.json</h2>
+            <p className="text-sm text-slate-500">Atualize o arquivo na pasta public e recarregue os dados.</p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:border-teal-300 hover:text-teal-700"
-            >
-              Abrir arquivo JSON
-            </button>
-            <button
-              type="button"
-              onClick={importFromDefaultFile}
-              className="rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:border-teal-300 hover:text-teal-700"
-            >
-              Carregar /exams.json
-            </button>
             <button
               type="button"
               onClick={importFromDefaultFile}
@@ -303,42 +306,8 @@ export function ExamsDashboard() {
             </button>
           </div>
         </div>
-
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="application/json"
-          className="hidden"
-          onChange={async (event) => {
-            const file = event.target.files?.[0];
-            if (!file) {
-              return;
-            }
-
-            const content = await file.text();
-            setImportText(content);
-            importFromText(content);
-            event.currentTarget.value = "";
-          }}
-        />
-
-        <textarea
-          value={importText}
-          onChange={(event) => setImportText(event.target.value)}
-          placeholder="Cole aqui seu JSON..."
-          className="mt-4 h-44 w-full rounded-xl border border-slate-200 bg-slate-50 p-3 font-mono text-xs text-slate-700 outline-none ring-teal-400 transition focus:ring-2"
-        />
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="text-xs text-slate-500">
-            Exemplo pronto: <a href="/example-exams.json" className="font-semibold text-teal-700 underline">/example-exams.json</a>
-          </div>
-          <button
-            type="button"
-            onClick={() => importFromText(importText)}
-            className="rounded-full bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-700"
-          >
-            Validar e importar
-          </button>
+        <div className="mt-3 text-xs text-slate-500">
+          Exemplo pronto: <a href="/example-exams.json" className="font-semibold text-teal-700 underline">/example-exams.json</a>
         </div>
 
         {importError ? <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{importError}</p> : null}
@@ -378,42 +347,87 @@ export function ExamsDashboard() {
             <div>
               <h2 className="text-lg font-semibold text-slate-900">Historico de {selectedExamGroup.examType}</h2>
               <p className="text-sm text-slate-500">Escolha um item do painel para acompanhar tendencia.</p>
+              {hasReferenceDivergence ? (
+                <p className="mt-1 text-xs font-medium text-amber-700">
+                  Referencias variam entre laboratorios/datas. Use "Posicao na referencia" para comparar melhor.
+                </p>
+              ) : null}
             </div>
-            <label className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm">
-              <span className="text-slate-500">Item</span>
-              <select
-                value={selectedItemKey}
-                onChange={(event) => setSelectedItemKey(event.target.value)}
-                className="bg-transparent font-semibold text-slate-800 outline-none"
-              >
-                {availableItems.map((item) => (
-                  <option key={item.itemKey} value={item.itemKey}>
-                    {item.itemName}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm">
+                <span className="text-slate-500">Item</span>
+                <select
+                  value={selectedItemKey}
+                  onChange={(event) => setSelectedItemKey(event.target.value)}
+                  className="bg-transparent font-semibold text-slate-800 outline-none"
+                >
+                  {availableItems.map((item) => (
+                    <option key={item.itemKey} value={item.itemKey}>
+                      {item.itemName}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="inline-flex rounded-full border border-slate-200 bg-white p-1 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setTrendMode("absolute")}
+                  className={clsx(
+                    "rounded-full px-3 py-1 font-semibold transition",
+                    trendMode === "absolute" ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900",
+                  )}
+                >
+                  Valor absoluto
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTrendMode("normalized")}
+                  className={clsx(
+                    "rounded-full px-3 py-1 font-semibold transition",
+                    trendMode === "normalized" ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900",
+                  )}
+                >
+                  Posicao na referencia
+                </button>
+              </div>
+            </div>
           </div>
 
           <div className="mt-5 h-72 rounded-xl border border-slate-200 bg-slate-50 p-3">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={timeline} margin={{ top: 10, right: 20, left: 4, bottom: 6 }}>
+              <LineChart data={chartData} margin={{ top: 10, right: 20, left: 4, bottom: 6 }}>
                 <CartesianGrid stroke="#d6dee4" strokeDasharray="4 4" />
                 {refBand ? (
                   <ReferenceArea y1={refBand.min} y2={refBand.max} fill="#9ee7dc" fillOpacity={0.35} />
                 ) : null}
                 <XAxis dataKey="dateLabel" tick={{ fill: "#64748b", fontSize: 12 }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fill: "#64748b", fontSize: 12 }} axisLine={false} tickLine={false} />
-                <Tooltip
-                  formatter={(value) =>
-                    typeof value === "number" ? formatNumeric(value) : value ?? ""
+                <YAxis
+                  domain={trendMode === "normalized" ? [-0.2, 1.2] : ["auto", "auto"]}
+                  tickFormatter={(value) =>
+                    trendMode === "normalized" ? `${formatNumeric(Number(value) * 100)}%` : formatNumeric(Number(value))
                   }
+                  tick={{ fill: "#64748b", fontSize: 12 }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <Tooltip
+                  formatter={(value) => {
+                    if (typeof value !== "number") {
+                      return value ?? "";
+                    }
+
+                    if (trendMode === "normalized") {
+                      return `${formatNumeric(value * 100)}% da faixa`;
+                    }
+
+                    return formatNumeric(value);
+                  }}
                   labelFormatter={(label) => `Data: ${String(label ?? "")}`}
                   contentStyle={{ borderRadius: 12, borderColor: "#d2dae2" }}
                 />
                 <Line
                   type="monotone"
-                  dataKey="value"
+                  dataKey="chartValue"
                   name={selectedItemName}
                   stroke="#0f766e"
                   strokeWidth={3}
@@ -432,8 +446,13 @@ export function ExamsDashboard() {
             ) : null}
             {refBand ? (
               <span className="rounded-full bg-teal-50 px-3 py-1 text-teal-700">
-                Referencia: {formatNumeric(refBand.min)} - {formatNumeric(refBand.max)}
+                {trendMode === "normalized"
+                  ? "Faixa normalizada: 0% - 100%"
+                  : `Referencia: ${formatNumeric(refBand.min)} - ${formatNumeric(refBand.max)}`}
               </span>
+            ) : null}
+            {trendMode === "absolute" && hasReferenceDivergence ? (
+              <span className="rounded-full bg-amber-50 px-3 py-1 text-amber-700">Faixas diferentes por laboratorio/data</span>
             ) : null}
           </div>
         </section>
@@ -505,7 +524,21 @@ export function ExamsDashboard() {
                       </td>
                     );
                   })}
-                  <td className="border-l border-slate-200 px-4 py-3 text-slate-700">{formatReference(item)}</td>
+                  <td className="border-l border-slate-200 px-4 py-3 text-slate-700">
+                    {(() => {
+                      const references = selectedExamGroup.reports
+                        .map((report) => report.items.find((entry) => entry.itemKey === item.itemKey))
+                        .filter((entry): entry is ExamItem => Boolean(entry))
+                        .map((entry) => formatReference(entry));
+
+                      const uniqueReferences = [...new Set(references)];
+                      if (uniqueReferences.length <= 1) {
+                        return uniqueReferences[0] ?? "N/A";
+                      }
+
+                      return "Varia por laboratorio/data";
+                    })()}
+                  </td>
                 </tr>
               ))}
             </tbody>
