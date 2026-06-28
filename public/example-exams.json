@@ -1,0 +1,78 @@
+[
+  {
+    "id": "cbc-2026-01-11",
+    "examType": "hemograma",
+    "collectedAt": "2026-01-11",
+    "labName": "Laboratorio Alfa",
+    "items": [
+      {
+        "itemKey": "hgb",
+        "itemName": "Hemoglobina",
+        "panelKey": "hemograma",
+        "valueType": "numeric",
+        "valueNumeric": 11.6,
+        "unit": "g/dL",
+        "reference": {
+          "type": "range",
+          "min": 12,
+          "max": 16,
+          "minInclusive": true,
+          "maxInclusive": true
+        }
+      },
+      {
+        "itemKey": "wbc",
+        "itemName": "Leucocitos",
+        "panelKey": "hemograma",
+        "valueType": "numeric",
+        "valueNumeric": 9200,
+        "unit": "/uL",
+        "reference": {
+          "type": "range",
+          "min": 4000,
+          "max": 10000,
+          "minInclusive": true,
+          "maxInclusive": true
+        }
+      }
+    ]
+  },
+  {
+    "id": "cbc-2026-03-11",
+    "examType": "hemograma",
+    "collectedAt": "2026-03-11",
+    "labName": "Laboratorio Alfa",
+    "items": [
+      {
+        "itemKey": "hgb",
+        "itemName": "Hemoglobina",
+        "panelKey": "hemograma",
+        "valueType": "numeric",
+        "valueNumeric": 12.8,
+        "unit": "g/dL",
+        "reference": {
+          "type": "range",
+          "min": 12,
+          "max": 16,
+          "minInclusive": true,
+          "maxInclusive": true
+        }
+      },
+      {
+        "itemKey": "wbc",
+        "itemName": "Leucocitos",
+        "panelKey": "hemograma",
+        "valueType": "numeric",
+        "valueNumeric": 8100,
+        "unit": "/uL",
+        "reference": {
+          "type": "range",
+          "min": 4000,
+          "max": 10000,
+          "minInclusive": true,
+          "maxInclusive": true
+        }
+      }
+    ]
+  }
+]
