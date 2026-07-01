@@ -1,75 +1,55 @@
-# Blood Exams UI
+# exames-lab
 
-App Next.js simples para acompanhar exames de sangue no tempo.
+A monorepo for the blood-exam tracking app. It contains two independent applications, laid out
+the same way as the `feature-track` project (no root workspace manager — each app is installed and
+run from its own folder).
 
-## Rodar local
-
-1. Instale dependencias: yarn install
-2. Rode o app: yarn dev
-3. Abra http://localhost:3000
-
-## Como alimentar com JSON
-
-O app aceita dois formatos:
-
-1. Array de relatorios
-2. Objeto com campo reports (array)
-
-Cada relatorio segue esta estrutura:
-
-```json
-{
-	"id": "cbc-2026-01-11",
-	"examType": "hemograma",
-	"collectedAt": "2026-01-11",
-	"reportedAt": "2026-01-12",
-	"labName": "Laboratorio Alfa",
-	"items": [
-		{
-			"itemKey": "hgb",
-			"itemName": "Hemoglobina",
-			"panelKey": "hemograma",
-			"valueType": "numeric",
-			"valueNumeric": 12.8,
-			"unit": "g/dL",
-			"reference": {
-				"type": "range",
-				"min": 12,
-				"max": 16,
-				"minInclusive": true,
-				"maxInclusive": true
-			}
-		}
-	]
-}
+```
+exames-lab/
+├── frontend/   # Next.js 16 / React 19 dashboard ("Blood Exams UI")
+└── backend/    # NestJS 11 + Prisma 7 + PostgreSQL API
 ```
 
-Para valores categoricos:
+## Frontend
 
-```json
-{
-	"itemKey": "hiv",
-	"itemName": "HIV",
-	"panelKey": "sorologia",
-	"valueType": "categorical",
-	"valueText": "Negativo",
-	"reference": {
-		"type": "categorical",
-		"expectedValues": ["Negativo", "Nao reagente"]
-	}
-}
+The dashboard that visualizes blood-exam results. Currently loads its data from a static
+`public/exams.json` file.
+
+```bash
+cd frontend
+pnpm install
+pnpm dev            # http://localhost:3000
 ```
 
-## Fluxos de importacao na UI
+> `frontend/` is a customized Next.js build — see `frontend/AGENTS.md` before making changes.
 
-1. Abrir arquivo JSON: selecione um arquivo local
-2. Carregar /exams.json: usa o arquivo em public/exams.json
-3. Colar JSON: cole no textarea e clique em Validar e importar
-4. Resetar mock: volta para dados de exemplo iniciais
+## Backend
 
-Os dados importados ficam salvos no localStorage do navegador.
+A NestJS + Prisma + PostgreSQL service. Ships with a health check, Swagger docs, and one sample
+`exam` module demonstrating the project's module-per-domain conventions (a placeholder to be
+replaced when the real exam domain is modeled).
 
-## Arquivos de exemplo
+```bash
+cd backend
+pnpm install
+docker compose up -d          # start local PostgreSQL on :5432
+cp .env.example .env          # then fill in DATABASE_URL
+pnpm prisma migrate dev       # create the schema + generate the Prisma client
+pnpm seed                     # (optional) insert placeholder rows
+pnpm dev                      # http://localhost:3001
+```
 
-1. public/example-exams.json: exemplo completo
-2. public/exams.json: arquivo para voce editar e carregar rapido
+- API base path: `http://localhost:3001/api/v1`
+- Swagger UI: `http://localhost:3001/api`
+
+### Useful backend scripts
+
+| Script | Description |
+| --- | --- |
+| `pnpm dev` | Run in watch mode |
+| `pnpm build` | Production build |
+| `pnpm studio` | Open Prisma Studio |
+| `pnpm seed` | Seed placeholder data |
+| `pnpm test` | Unit tests |
+| `pnpm test:e2e` | End-to-end tests |
+| `pnpm lint` | Lint & auto-fix |

@@ -1,0 +1,22 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Placeholder model.
+///
+/// This is a scaffold so the sample `src/exam` module, migrations, client
+/// generation and seeding all work end-to-end. Replace it with the real
+/// blood-exam domain (ExamReport / ExamItem / references — see
+/// `frontend/src/lib/types.ts`) when you build it out.
+model Exam {
+  id          String   @id @default(uuid())
+  name        String
+  description String   @default("")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
