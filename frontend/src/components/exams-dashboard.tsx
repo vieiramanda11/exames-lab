@@ -12,12 +12,27 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { apiFetch } from "@/lib/api";
 import { parseImportedReports } from "@/lib/report-import";
 import type { ExamItem, ExamReport } from "@/lib/types";
 
 type GroupedExam = {
   examType: string;
   reports: ExamReport[];
+};
+
+type Strategy = "ai" | "heuristic";
+
+const STRATEGY_LABEL: Record<Strategy, string> = {
+  ai: "IA",
+  heuristic: "Regras",
+};
+
+type UploadState = {
+  name: string;
+  strategy: Strategy;
+  status: "uploading" | "done" | "error";
+  message?: string;
 };
 
 type TrendMode = "absolute" | "normalized";
@@ -95,16 +110,14 @@ export function ExamsDashboard() {
   const [reports, setReports] = useState<ExamReport[]>([]);
   const [importError, setImportError] = useState("");
   const [importSuccess, setImportSuccess] = useState("");
+  const [uploads, setUploads] = useState<UploadState[]>([]);
+  const [isUploading, setIsUploading] = useState(false);
+  const [strategy, setStrategy] = useState<Strategy>("ai");
   const [trendMode, setTrendMode] = useState<TrendMode>("absolute");
 
   useEffect(() => {
-    void importFromDefaultFile();
+    void loadReports();
   }, []);
-
-  function persistReports(nextReports: ExamReport[]) {
-    setReports(nextReports);
-    window.localStorage.setItem("blood-exams-reports", JSON.stringify(nextReports));
-  }
 
   function setImportFeedback(message: string, isError = false) {
     if (isError) {
@@ -117,21 +130,60 @@ export function ExamsDashboard() {
     setImportError("");
   }
 
-  async function importFromDefaultFile() {
+  async function loadReports() {
     try {
-      const response = await fetch("/exams.json", { cache: "no-store" });
-      if (!response.ok) {
-        throw new Error("Arquivo /exams.json nao encontrado. Coloque seu arquivo na pasta public.");
-      }
-
-      const json = (await response.json()) as unknown;
+      const json = await apiFetch<unknown>("/reports", { cache: "no-store" });
       const parsed = parseImportedReports(json);
-      persistReports(parsed);
-      setImportFeedback(`Dados atualizados: ${parsed.length} relatorios carregados.`);
+      setReports(parsed);
+      setImportFeedback(`${parsed.length} relatorios carregados.`);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Falha ao carregar /exams.json.";
+      const message =
+        error instanceof Error ? error.message : "Nao foi possivel carregar os exames do servidor.";
       setImportFeedback(message, true);
     }
+  }
+
+  async function uploadFile(file: File, uploadStrategy: Strategy): Promise<void> {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("strategy", uploadStrategy);
+    await apiFetch("/uploads", { method: "POST", body: form });
+  }
+
+  async function handleFiles(fileList: FileList | null) {
+    const files = fileList ? Array.from(fileList) : [];
+    if (files.length === 0) return;
+
+    const activeStrategy = strategy;
+    setIsUploading(true);
+    setUploads(
+      files.map((file) => ({
+        name: file.name,
+        strategy: activeStrategy,
+        status: "uploading" as const,
+      })),
+    );
+
+    await Promise.all(
+      files.map(async (file, index) => {
+        try {
+          await uploadFile(file, activeStrategy);
+          setUploads((current) =>
+            current.map((upload, i) => (i === index ? { ...upload, status: "done" } : upload)),
+          );
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "Falha ao extrair o PDF.";
+          setUploads((current) =>
+            current.map((upload, i) =>
+              i === index ? { ...upload, status: "error", message } : upload,
+            ),
+          );
+        }
+      }),
+    );
+
+    setIsUploading(false);
+    await loadReports();
   }
 
   const groupedExams = useMemo<GroupedExam[]>(() => {
@@ -283,36 +335,115 @@ export function ExamsDashboard() {
     return signatures.size > 1;
   }, [timeline]);
 
-  if (!selectedExamGroup) {
-    return <div className="rounded-2xl border border-slate-200 bg-white p-8">Sem exames para mostrar.</div>;
-  }
+  // When an item's reference ranges differ across labs/dates, comparing absolute
+  // values is misleading — default to the normalized "position in range" view.
+  useEffect(() => {
+    setTrendMode(hasReferenceDivergence ? "normalized" : "absolute");
+  }, [hasReferenceDivergence, selectedItemKey]);
 
-  return (
-    <div className="space-y-6">
-      <section className="rounded-2xl border border-white/40 bg-white/85 p-5 shadow-xl shadow-slate-300/20 backdrop-blur-sm">
+  const uploadSection = (
+    <section className="rounded-2xl border border-white/40 bg-white/85 p-5 shadow-xl shadow-slate-300/20 backdrop-blur-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">Entrada de dados</p>
-            <h2 className="mt-1 text-lg font-semibold text-slate-900">Dados carregados via /exams.json</h2>
-            <p className="text-sm text-slate-500">Atualize o arquivo na pasta public e recarregue os dados.</p>
+            <h2 className="mt-1 text-lg font-semibold text-slate-900">Enviar PDF de exame</h2>
+            <p className="text-sm text-slate-500">
+              Selecione um ou mais PDFs de laboratorio. Os dados sao extraidos automaticamente e adicionados ao painel.
+            </p>
+            <div className="mt-3 inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white p-1 text-sm">
+              <span className="px-2 text-xs font-medium text-slate-500">Metodo</span>
+              {(["ai", "heuristic"] as const).map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  disabled={isUploading}
+                  onClick={() => setStrategy(option)}
+                  className={clsx(
+                    "rounded-full px-3 py-1 font-medium transition",
+                    strategy === option
+                      ? "bg-teal-600 text-white"
+                      : "text-slate-600 hover:text-teal-700",
+                  )}
+                >
+                  {option === "ai" ? "IA" : "Sem IA (regras)"}
+                </button>
+              ))}
+            </div>
           </div>
           <div className="flex flex-wrap gap-2">
+            <label
+              className={clsx(
+                "cursor-pointer rounded-full border px-4 py-2 text-sm font-medium transition",
+                isUploading
+                  ? "border-slate-200 bg-slate-100 text-slate-400"
+                  : "border-teal-500 bg-teal-600 text-white hover:bg-teal-700",
+              )}
+            >
+              {isUploading ? "Processando..." : "Enviar PDF(s)"}
+              <input
+                type="file"
+                accept="application/pdf"
+                multiple
+                disabled={isUploading}
+                className="hidden"
+                onChange={(event) => {
+                  void handleFiles(event.target.files);
+                  event.target.value = "";
+                }}
+              />
+            </label>
             <button
               type="button"
-              onClick={importFromDefaultFile}
+              onClick={loadReports}
               className="rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:border-slate-400"
             >
-              Recarregar /exams.json
+              Recarregar
             </button>
           </div>
         </div>
-        <div className="mt-3 text-xs text-slate-500">
-          Exemplo pronto: <a href="/example-exams.json" className="font-semibold text-teal-700 underline">/example-exams.json</a>
-        </div>
+
+        {uploads.length > 0 ? (
+          <ul className="mt-3 space-y-1 text-sm">
+            {uploads.map((upload) => (
+              <li key={`${upload.name}-${upload.strategy}`} className="flex items-center gap-2">
+                <span
+                  className={clsx(
+                    "inline-block h-2 w-2 rounded-full",
+                    upload.status === "uploading" && "animate-pulse bg-amber-400",
+                    upload.status === "done" && "bg-emerald-500",
+                    upload.status === "error" && "bg-rose-500",
+                  )}
+                />
+                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-600">
+                  {STRATEGY_LABEL[upload.strategy]}
+                </span>
+                <span className="text-slate-700">{upload.name}</span>
+                {upload.status === "uploading" ? <span className="text-slate-400">extraindo...</span> : null}
+                {upload.status === "error" ? <span className="text-rose-600">{upload.message}</span> : null}
+              </li>
+            ))}
+          </ul>
+        ) : null}
 
         {importError ? <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{importError}</p> : null}
         {importSuccess ? <p className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{importSuccess}</p> : null}
       </section>
+  );
+
+  if (!selectedExamGroup) {
+    return (
+      <div className="space-y-6">
+        {uploadSection}
+        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-slate-600">
+          Nenhum exame ainda. Envie um PDF de laboratorio para comecar.
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {uploadSection}
 
       <div className="rounded-2xl border border-white/40 bg-white/85 p-5 shadow-xl shadow-slate-300/20 backdrop-blur-sm">
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">Exames escaneados</p>

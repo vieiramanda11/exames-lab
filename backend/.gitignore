@@ -18,6 +18,9 @@ pnpm-debug.log*
 # Tests
 /coverage
 
+# Uploaded PDFs
+/uploads
+
 # Env
 .env
 !.env.example

@@ -25,6 +25,7 @@ export async function bootstrap() {
     .setTitle(swaggerTitle)
     .setDescription(swaggerDescription)
     .setVersion('1.0')
+    .addBearerAuth()
     .build();
   const document = SwaggerModule.createDocument(app, config);
 

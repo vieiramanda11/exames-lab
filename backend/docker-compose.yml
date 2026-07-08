@@ -1,3 +1,7 @@
+# Explicit project name so this stack never collides with other projects whose
+# compose also runs from a directory named "backend" (default project name).
+name: exames-lab
+
 services:
   postgres:
     image: postgres:16-alpine

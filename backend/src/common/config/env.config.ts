@@ -13,6 +13,30 @@ export class EnvironmentVariables {
   @v.IsNotEmpty()
   @v.IsString()
   FRONTEND_URL: string;
+
+  @v.IsNotEmpty()
+  @v.IsString()
+  AUTH0_DOMAIN: string;
+
+  @v.IsNotEmpty()
+  @v.IsString()
+  AUTH0_AUDIENCE: string;
+
+  @v.IsOptional()
+  @v.IsString()
+  ANTHROPIC_API_KEY: string;
+
+  @v.IsOptional()
+  @v.IsString()
+  ANTHROPIC_MODEL: string;
+
+  @v.IsOptional()
+  @v.IsString()
+  UPLOADS_DIR: string;
+
+  @v.IsOptional()
+  @v.IsIn(['ai', 'heuristic'])
+  DEFAULT_EXTRACTOR: string;
 }
 
 export function validateConfig(config: Record<string, unknown>) {

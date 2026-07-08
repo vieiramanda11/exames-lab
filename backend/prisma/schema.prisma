@@ -7,16 +7,129 @@ datasource db {
   provider = "postgresql"
 }
 
-/// Placeholder model.
-///
-/// This is a scaffold so the sample `src/exam` module, migrations, client
-/// generation and seeding all work end-to-end. Replace it with the real
-/// blood-exam domain (ExamReport / ExamItem / references — see
-/// `frontend/src/lib/types.ts`) when you build it out.
-model Exam {
-  id          String   @id @default(uuid())
+enum UserRole {
+  patient
+  doctor
+}
+
+enum UploadStatus {
+  pending
+  processing
+  done
+  failed
+}
+
+enum ExtractorStrategy {
+  ai
+  heuristic
+}
+
+enum ValueType {
+  numeric
+  categorical
+}
+
+/// An authenticated person. Created automatically on the first request with a
+/// valid Auth0 token (open signup). `role` is self-declared during onboarding;
+/// `onboardedAt` stays null until the user picks patient/doctor in the UI.
+model User {
+  id          String    @id @default(uuid())
+  auth0Id     String    @unique
+  email       String    @unique
   name        String
-  description String   @default("")
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  image       String?
+  role        UserRole  @default(patient)
+  crm         String?
+  onboardedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  uploads        Upload[]
+  reports        ExamReport[]
+  shareInvites   ShareInvite[]
+  accessGranted  ExamAccess[] @relation("AccessOwner")
+  accessReceived ExamAccess[] @relation("AccessViewer")
+}
+
+/// An invite link (/invite/{token}) created by a user so someone else can view
+/// all of their exams. The token is opaque and server-generated so access can't
+/// be forged from a URL parameter. Acceptance creates an ExamAccess row.
+/// (Phase 2 — no endpoints yet, schema reserved.)
+model ShareInvite {
+  id        String    @id @default(uuid())
+  token     String    @unique
+  ownerId   String
+  owner     User      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  expiresAt DateTime?
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  accesses ExamAccess[]
+}
+
+/// "viewer can see all exams of owner". Private: only the owner knows who has
+/// access. (Phase 2 — no endpoints yet, schema reserved.)
+model ExamAccess {
+  id        String       @id @default(uuid())
+  ownerId   String
+  owner     User         @relation("AccessOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  viewerId  String
+  viewer    User         @relation("AccessViewer", fields: [viewerId], references: [id], onDelete: Cascade)
+  inviteId  String?
+  invite    ShareInvite? @relation(fields: [inviteId], references: [id], onDelete: SetNull)
+  createdAt DateTime     @default(now())
+
+  @@unique([ownerId, viewerId])
+}
+
+/// An uploaded lab PDF. The original file is kept on disk (storedPath) so the
+/// extraction can be audited or re-run later.
+model Upload {
+  id           String       @id @default(uuid())
+  userId       String
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  originalName String
+  storedPath   String
+  mimeType     String
+  sizeBytes    Int
+  status       UploadStatus      @default(pending)
+  strategy     ExtractorStrategy @default(ai)
+  error        String?
+  createdAt    DateTime          @default(now())
+
+  reports ExamReport[]
+}
+
+/// A single exam report extracted from a PDF (one per examType + collection date).
+/// Mirrors ExamReportInput in frontend/src/lib/types.ts.
+model ExamReport {
+  id          String    @id @default(uuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  uploadId    String?
+  upload      Upload?   @relation(fields: [uploadId], references: [id], onDelete: SetNull)
+  examType    String
+  collectedAt DateTime
+  reportedAt  DateTime?
+  labName     String
+  createdAt   DateTime  @default(now())
+
+  items ExamItem[]
+}
+
+/// A single measured item within a report. `reference` stores the numeric-range
+/// or categorical reference object verbatim as JSON. Status / isOutOfRange are
+/// NOT stored — the frontend computes them via health.ts.
+model ExamItem {
+  id           String     @id @default(uuid())
+  reportId     String
+  report       ExamReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  itemKey      String
+  itemName     String
+  panelKey     String
+  unit         String?
+  valueType    ValueType
+  valueNumeric Float?
+  valueText    String?
+  reference    Json
 }
