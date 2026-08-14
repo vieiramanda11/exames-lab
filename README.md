@@ -1,75 +1,77 @@
-# Blood Exams UI
+# exames-lab
 
-App Next.js simples para acompanhar exames de sangue no tempo.
+A monorepo for the blood-exam tracking app. It contains two independent applications, laid out
+the same way as the `feature-track` project (no root workspace manager — each app is installed and
+run from its own folder).
 
-## Rodar local
-
-1. Instale dependencias: yarn install
-2. Rode o app: yarn dev
-3. Abra http://localhost:3000
-
-## Como alimentar com JSON
-
-O app aceita dois formatos:
-
-1. Array de relatorios
-2. Objeto com campo reports (array)
-
-Cada relatorio segue esta estrutura:
-
-```json
-{
-	"id": "cbc-2026-01-11",
-	"examType": "hemograma",
-	"collectedAt": "2026-01-11",
-	"reportedAt": "2026-01-12",
-	"labName": "Laboratorio Alfa",
-	"items": [
-		{
-			"itemKey": "hgb",
-			"itemName": "Hemoglobina",
-			"panelKey": "hemograma",
-			"valueType": "numeric",
-			"valueNumeric": 12.8,
-			"unit": "g/dL",
-			"reference": {
-				"type": "range",
-				"min": 12,
-				"max": 16,
-				"minInclusive": true,
-				"maxInclusive": true
-			}
-		}
-	]
-}
+```
+exames-lab/
+├── frontend/   # Next.js 16 / React 19 dashboard ("Blood Exams UI")
+└── backend/    # NestJS 11 + Prisma 7 + PostgreSQL API
 ```
 
-Para valores categoricos:
+## How it works
 
-```json
-{
-	"itemKey": "hiv",
-	"itemName": "HIV",
-	"panelKey": "sorologia",
-	"valueType": "categorical",
-	"valueText": "Negativo",
-	"reference": {
-		"type": "categorical",
-		"expectedValues": ["Negativo", "Nao reagente"]
-	}
-}
+You upload a lab-report **PDF** in the dashboard. The backend extracts the structured exam data
+(values, reference ranges, panels, dates), saves it to PostgreSQL, and the dashboard reads it back
+and renders the trends. No more hand-writing `exams.json`.
+
+**Two extraction methods**, selectable per upload via a toggle in the UI (so you can A/B them):
+- **IA (Claude)** — sends the PDF to Anthropic; handles any lab layout and scanned PDFs. Needs an API key.
+- **Sem IA (regras)** — a rules-based parser (`pdf2json` + heuristics), fully offline/free. Works on
+  *digital* (text) PDFs and is tuned to the specific labs; expect to refine its rules against real PDFs.
+
+## Frontend
+
+```bash
+cd frontend
+pnpm install
+pnpm dev            # http://localhost:3000
 ```
 
-## Fluxos de importacao na UI
+- Reads exam data from the backend API (`NEXT_PUBLIC_API_URL`, default
+  `http://localhost:3001/api/v1`) and lets you upload PDFs.
+- Falls back to a locally-cached copy if the API is unreachable.
 
-1. Abrir arquivo JSON: selecione um arquivo local
-2. Carregar /exams.json: usa o arquivo em public/exams.json
-3. Colar JSON: cole no textarea e clique em Validar e importar
-4. Resetar mock: volta para dados de exemplo iniciais
+> `frontend/` is a customized Next.js build — see `frontend/AGENTS.md` before making changes.
 
-Os dados importados ficam salvos no localStorage do navegador.
+## Backend
 
-## Arquivos de exemplo
+A NestJS + Prisma + PostgreSQL service. Uploads a PDF, extracts blood-exam reports via Claude,
+stores them, and serves them to the dashboard. Swagger docs at `/api`.
 
-1. public/example-exams.json: exemplo completo
-2. public/exams.json: arquivo para voce editar e carregar rapido
+```bash
+cd backend
+pnpm install
+docker compose up -d          # start local PostgreSQL on :5432 (POSTGRES_PORT to change)
+cp .env.example .env          # then set DATABASE_URL and ANTHROPIC_API_KEY
+pnpm prisma migrate dev       # create the schema + generate the Prisma client
+pnpm dev                      # http://localhost:3001
+```
+
+**Requires an `ANTHROPIC_API_KEY`** in `backend/.env` (get one at https://console.anthropic.com).
+The model is configurable via `ANTHROPIC_MODEL` (default `claude-opus-4-8`; set to
+`claude-sonnet-4-6` to cut cost). Uploaded PDFs are kept under `UPLOADS_DIR` (default `./uploads`).
+
+- API base path: `http://localhost:3001/api/v1`
+- Swagger UI: `http://localhost:3001/api`
+
+### Endpoints
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `POST` | `/uploads` | Upload one lab PDF (`multipart/form-data`, field `file`; optional `strategy`=`ai`\|`heuristic`) → extracted reports |
+| `GET` | `/reports` | List all exam reports (oldest first) |
+| `GET` | `/reports/:id` | Get one report |
+| `DELETE` | `/reports/:id` | Delete a report and its items |
+
+### Useful backend scripts
+
+| Script | Description |
+| --- | --- |
+| `pnpm dev` | Run in watch mode |
+| `pnpm build` | Production build |
+| `pnpm studio` | Open Prisma Studio |
+| `pnpm test` | Unit tests |
+| `pnpm test:e2e` | End-to-end tests |
+| `pnpm lint` | Lint & auto-fix |

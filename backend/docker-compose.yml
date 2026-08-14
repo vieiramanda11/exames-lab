@@ -1,0 +1,20 @@
+# Explicit project name so this stack never collides with other projects whose
+# compose also runs from a directory named "backend" (default project name).
+name: exames-lab
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: exames-lab-postgres
+    ports:
+      - ${POSTGRES_PORT:-5432}:5432
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_DB=${POSTGRES_DB}
+      - POSTGRES_HOST_AUTH_METHOD=${POSTGRES_HOST_AUTH_METHOD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:
