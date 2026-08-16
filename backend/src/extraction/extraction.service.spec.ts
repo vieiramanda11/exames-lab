@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { ExtractionService } from './extraction.service';
 import { PrismaService } from 'src/prisma/prisma.service';
+import { ExtractionService } from './extraction.service';
 import { AiExtractor } from './extractors/ai.extractor';
 import { HeuristicExtractor } from './heuristic/heuristic.extractor';
 

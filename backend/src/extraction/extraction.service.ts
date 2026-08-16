@@ -3,13 +3,13 @@ import { randomUUID } from 'crypto';
 import { mkdir, writeFile } from 'fs/promises';
 import { join, resolve } from 'path';
 import { PrismaService } from 'src/prisma/prisma.service';
-import { AiExtractor } from './extractors/ai.extractor';
-import { HeuristicExtractor } from './heuristic/heuristic.extractor';
-import type { ExtractorStrategy } from './extractors/pdf-extractor.interface';
-import { parseExtractedReports } from './report-validation';
-import { canonicalizeReports } from './canonical';
-import type { ExamReportInput } from './report.types';
 import { toReportEntity, type ReportEntity } from '../reports/report.entity';
+import { canonicalizeReports } from './canonical';
+import { AiExtractor } from './extractors/ai.extractor';
+import type { ExtractorStrategy } from './extractors/pdf-extractor.interface';
+import { HeuristicExtractor } from './heuristic/heuristic.extractor';
+import { parseExtractedReports } from './report-validation';
+import type { ExamReportInput } from './report.types';
 
 @Injectable()
 export class ExtractionService {

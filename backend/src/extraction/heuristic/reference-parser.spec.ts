@@ -61,6 +61,24 @@ describe('parseNumericReference', () => {
     });
   });
 
+  it('parses comparator references even with full narrative text', () => {
+    expect(parseNumericReference('COLESTEROL TOTAL (COM OU SEM JEJUM): INFERIOR A 190 mg/dL')).toEqual({
+      type: 'range',
+      max: 190,
+      maxInclusive: false,
+    });
+  });
+
+  it('parses ENTRE ranges used in some vitamin references', () => {
+    expect(parseNumericReference('ENTRE 20,0 E 60,0 ng/mL')).toEqual({
+      type: 'range',
+      min: 20,
+      max: 60,
+      minInclusive: true,
+      maxInclusive: true,
+    });
+  });
+
   it('parses "de X a Y mg/dL" ignoring the trailing unit', () => {
     expect(parseNumericReference('DE 0,3 A 1,2 mg/dL')).toEqual({
       type: 'range',

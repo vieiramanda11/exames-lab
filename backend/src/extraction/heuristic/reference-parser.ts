@@ -25,7 +25,7 @@ export function parseNumericReference(rawText: string): NumericReference {
   if (!text) return ref;
 
   // Range: "X a Y" or "X - Y" or "X ate Y"
-  const range = text.match(/(-?[\d.,]+)\s*(?:a|ate|-|–|até|à)\s*(-?[\d.,]+)/);
+  const range = text.match(/(?:entre\s+)?(-?[\d.,]+)\s*(?:a|ate|-|–|até|à|e)\s*(-?[\d.,]+)/);
   if (range) {
     const min = parseBrazilianNumber(range[1]);
     const max = parseBrazilianNumber(range[2]);
@@ -40,15 +40,18 @@ export function parseNumericReference(rawText: string): NumericReference {
     if (ref.min !== undefined || ref.max !== undefined) return ref;
   }
 
-  const num = () => parseBrazilianNumber(text);
+  const firstNumber = () => {
+    const m = text.match(/-?[\d.,]+/);
+    return m ? parseBrazilianNumber(m[0]) : null;
+  };
 
   // Upper bounds (inclusive variants first)
   if (/(<=|≤|no maximo|no máximo|inferior ou igual|menor ou igual)/.test(text)) {
-    const v = num();
+    const v = firstNumber();
     if (v !== null) return { type: 'range', max: v, maxInclusive: true };
   }
   if (/(<|menor que|inferior a|abaixo de|ate |até )/.test(text)) {
-    const v = num();
+    const v = firstNumber();
     if (v !== null) {
       const inclusive = /ate |até /.test(text); // "ate X" is inclusive
       return { type: 'range', max: v, maxInclusive: inclusive };
@@ -57,11 +60,11 @@ export function parseNumericReference(rawText: string): NumericReference {
 
   // Lower bounds (inclusive variants first)
   if (/(>=|≥|no minimo|no mínimo|superior ou igual|maior ou igual)/.test(text)) {
-    const v = num();
+    const v = firstNumber();
     if (v !== null) return { type: 'range', min: v, minInclusive: true };
   }
   if (/(>|maior que|superior a|acima de)/.test(text)) {
-    const v = num();
+    const v = firstNumber();
     if (v !== null) {
       const inclusive = /acima de/.test(text);
       return { type: 'range', min: v, minInclusive: inclusive };
