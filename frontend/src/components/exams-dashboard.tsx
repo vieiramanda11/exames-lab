@@ -59,6 +59,7 @@ export function ExamsDashboard() {
   const [uploads, setUploads] = useState<UploadState[]>([]);
   const [isUploading, setIsUploading] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [deletingReportId, setDeletingReportId] = useState<string>("");
   const [strategy, setStrategy] = useState<Strategy>("heuristic");
   const [trendMode, setTrendMode] = useState<TrendMode>("absolute");
   const [scope, setScope] = useState<ReportScope>("mine");
@@ -144,6 +145,30 @@ export function ExamsDashboard() {
   async function handleInputFiles(fileList: FileList | null) {
     const files = fileList ? Array.from(fileList) : [];
     await handleFiles(files);
+  }
+
+  async function handleDeleteReport(reportId: string) {
+    if (scope !== "mine") {
+      return;
+    }
+
+    const shouldDelete = window.confirm("Tem certeza que deseja deletar este exame?");
+    if (!shouldDelete) {
+      return;
+    }
+
+    setDeletingReportId(reportId);
+
+    try {
+      await apiFetch(`/reports/${encodeURIComponent(reportId)}`, { method: "DELETE" });
+      setImportFeedback("Exame deletado com sucesso.");
+      await loadReports("mine");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Nao foi possivel deletar o exame.";
+      setImportFeedback(message, true);
+    } finally {
+      setDeletingReportId("");
+    }
   }
 
   function isPdfFile(file: File) {
@@ -792,11 +817,30 @@ export function ExamsDashboard() {
           <ul className="mt-4 space-y-2">
             {selectedExamGroup.reports.map((report) => (
               <li key={report.id} className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
-                <p className="font-semibold text-slate-800">{formatDate(report.collectedAt)}</p>
-                <p className="text-slate-500">{report.labName}</p>
-                {scope === "shared" && report.ownerName ? (
-                  <p className="text-xs text-slate-500">Compartilhado por: {report.ownerName}</p>
-                ) : null}
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="font-semibold text-slate-800">{formatDate(report.collectedAt)}</p>
+                    <p className="text-slate-500">{report.labName}</p>
+                    {scope === "shared" && report.ownerName ? (
+                      <p className="text-xs text-slate-500">Compartilhado por: {report.ownerName}</p>
+                    ) : null}
+                  </div>
+                  {scope === "mine" ? (
+                    <button
+                      type="button"
+                      disabled={deletingReportId === report.id}
+                      onClick={() => void handleDeleteReport(report.id)}
+                      className={clsx(
+                        "rounded-full border px-3 py-1 text-xs font-semibold transition",
+                        deletingReportId === report.id
+                          ? "cursor-not-allowed border-rose-100 bg-rose-100 text-rose-500"
+                          : "border-rose-200 bg-white text-rose-700 hover:border-rose-400 hover:bg-rose-50",
+                      )}
+                    >
+                      {deletingReportId === report.id ? "Deletando..." : "Deletar"}
+                    </button>
+                  ) : null}
+                </div>
               </li>
             ))}
           </ul>
