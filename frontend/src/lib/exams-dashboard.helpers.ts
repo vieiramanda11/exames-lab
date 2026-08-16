@@ -12,6 +12,13 @@ export type GroupedExam = {
   reports: DashboardReport[];
 };
 
+export type SharedOwnerGroup = {
+  ownerId: string;
+  ownerName?: string;
+  ownerEmail?: string;
+  reports: DashboardReport[];
+};
+
 type SharedReportApi = {
   id: string;
   examType: string;
@@ -156,6 +163,45 @@ export function groupReportsByExamType(reports: DashboardReport[]): GroupedExam[
     examType,
     reports: groupedReports.sort((a, b) => a.collectedAt.localeCompare(b.collectedAt)),
   }));
+}
+
+export function groupSharedReportsByOwner(reports: DashboardReport[]): SharedOwnerGroup[] {
+  const map = new Map<string, SharedOwnerGroup>();
+
+  for (const report of reports) {
+    const ownerId = report.ownerId ?? "unknown";
+    const current =
+      map.get(ownerId) ??
+      {
+        ownerId,
+        ownerName: report.ownerName,
+        ownerEmail: report.ownerEmail,
+        reports: [],
+      };
+
+    current.reports.push(report);
+
+    if (!current.ownerName && report.ownerName) {
+      current.ownerName = report.ownerName;
+    }
+
+    if (!current.ownerEmail && report.ownerEmail) {
+      current.ownerEmail = report.ownerEmail;
+    }
+
+    map.set(ownerId, current);
+  }
+
+  return [...map.values()]
+    .map((group) => ({
+      ...group,
+      reports: group.reports.sort((a, b) => a.collectedAt.localeCompare(b.collectedAt)),
+    }))
+    .sort((a, b) => {
+      const aLabel = a.ownerName ?? a.ownerEmail ?? a.ownerId;
+      const bLabel = b.ownerName ?? b.ownerEmail ?? b.ownerId;
+      return aLabel.localeCompare(bLabel, "pt-BR", { sensitivity: "base" });
+    });
 }
 
 export function summarizeSharedOwners(reports: DashboardReport[]): string {

@@ -7,6 +7,7 @@ import {
   detectReferenceDivergence,
   formatDate,
   formatNumeric,
+  groupSharedReportsByOwner,
   groupReportsByExamType,
   parseSharedApiReports,
   statusClass,
@@ -15,6 +16,7 @@ import {
   summarizeSharedOwners,
   type DashboardReport,
   type GroupedExam,
+  type SharedOwnerGroup,
   type TimelineEntry,
 } from "@/lib/exams-dashboard.helpers";
 import { clsx } from "clsx";
@@ -60,6 +62,7 @@ export function ExamsDashboard() {
   const [strategy, setStrategy] = useState<Strategy>("heuristic");
   const [trendMode, setTrendMode] = useState<TrendMode>("absolute");
   const [scope, setScope] = useState<ReportScope>("mine");
+  const [selectedOwnerId, setSelectedOwnerId] = useState<string>("");
   const [isDragActive, setIsDragActive] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -182,9 +185,33 @@ export function ExamsDashboard() {
     void handleDroppedFiles(event.dataTransfer.files);
   }
 
-  const groupedExams = useMemo<GroupedExam[]>(() => groupReportsByExamType(reports), [reports]);
+  const sharedOwnerGroups = useMemo<SharedOwnerGroup[]>(() => {
+    if (scope !== "shared") {
+      return [];
+    }
 
-  const [selectedExamType, setSelectedExamType] = useState(groupedExams[0]?.examType ?? "hemograma");
+    return groupSharedReportsByOwner(reports);
+  }, [reports, scope]);
+
+  const activeSharedGroup = useMemo(() => {
+    if (scope !== "shared") {
+      return undefined;
+    }
+
+    return sharedOwnerGroups.find((group) => group.ownerId === selectedOwnerId);
+  }, [scope, selectedOwnerId, sharedOwnerGroups]);
+
+  const activeReports = useMemo(() => {
+    if (scope === "shared") {
+      return activeSharedGroup?.reports ?? [];
+    }
+
+    return reports;
+  }, [activeSharedGroup, reports, scope]);
+
+  const groupedExams = useMemo<GroupedExam[]>(() => groupReportsByExamType(activeReports), [activeReports]);
+
+  const [selectedExamType, setSelectedExamType] = useState(groupedExams[0]?.examType ?? "");
 
   const selectedExamGroup = useMemo(
     () => groupedExams.find((group) => group.examType === selectedExamType) ?? groupedExams[0],
@@ -197,12 +224,55 @@ export function ExamsDashboard() {
     return summarizeSharedOwners(reports);
   }, [reports, scope]);
 
+  const selectedOwnerLabel = useMemo(() => {
+    if (!activeSharedGroup) {
+      return "";
+    }
+
+    return activeSharedGroup.ownerName ?? activeSharedGroup.ownerEmail ?? "Pessoa sem identificacao";
+  }, [activeSharedGroup]);
+
+  const selectedOwnerMeta = useMemo(() => {
+    if (!activeSharedGroup) {
+      return "";
+    }
+
+    if (activeSharedGroup.ownerName && activeSharedGroup.ownerEmail) {
+      return activeSharedGroup.ownerEmail;
+    }
+
+    return "";
+  }, [activeSharedGroup]);
+
+  const hasSharedReports = scope === "shared" && reports.length > 0;
+  const shouldChooseSharedOwner = scope === "shared" && hasSharedReports && !activeSharedGroup;
+
   const availableItems = useMemo(() => {
     const firstReport = selectedExamGroup?.reports[0];
     return firstReport?.items ?? [];
   }, [selectedExamGroup]);
 
-  const [selectedItemKey, setSelectedItemKey] = useState(availableItems[0]?.itemKey ?? "hgb");
+  const [selectedItemKey, setSelectedItemKey] = useState(availableItems[0]?.itemKey ?? "");
+
+  useEffect(() => {
+    if (scope !== "shared") {
+      setSelectedOwnerId("");
+      return;
+    }
+
+    if (!sharedOwnerGroups.some((group) => group.ownerId === selectedOwnerId)) {
+      setSelectedOwnerId("");
+    }
+  }, [scope, selectedOwnerId, sharedOwnerGroups]);
+
+  useEffect(() => {
+    if (scope !== "shared") {
+      return;
+    }
+
+    setSelectedExamType("");
+    setSelectedItemKey("");
+  }, [selectedOwnerId, scope]);
 
   useEffect(() => {
     if (!groupedExams.length) {
@@ -384,6 +454,65 @@ export function ExamsDashboard() {
       </section>
   );
 
+  const sharedOwnerSection = scope === "shared" ? (
+    <section className="rounded-2xl border border-white/40 bg-white/85 p-5 shadow-xl shadow-slate-300/20 backdrop-blur-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">Quem compartilhou</p>
+          <h2 className="mt-1 text-lg font-semibold text-slate-900">Escolha uma pessoa para analisar</h2>
+          <p className="text-sm text-slate-500">
+            Para evitar confusao, cada visualizacao mostra exames de apenas uma pessoa por vez.
+          </p>
+        </div>
+        {activeSharedGroup ? (
+          <span className="rounded-full bg-teal-50 px-3 py-1 text-sm font-medium text-teal-800">
+            Visualizando: {selectedOwnerLabel}
+          </span>
+        ) : (
+          <span className="rounded-full bg-amber-50 px-3 py-1 text-sm font-medium text-amber-800">
+            Selecao pendente
+          </span>
+        )}
+      </div>
+
+      {sharedOwnerGroups.length ? (
+        <div className="mt-4 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+          {sharedOwnerGroups.map((ownerGroup) => {
+            const ownerLabel = ownerGroup.ownerName ?? ownerGroup.ownerEmail ?? "Pessoa sem identificacao";
+            const ownerSecondary = ownerGroup.ownerName ? ownerGroup.ownerEmail : "";
+            const examTypeCount = new Set(ownerGroup.reports.map((report) => report.examType)).size;
+            const isSelected = selectedOwnerId === ownerGroup.ownerId;
+
+            return (
+              <button
+                key={ownerGroup.ownerId}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => setSelectedOwnerId(ownerGroup.ownerId)}
+                className={clsx(
+                  "rounded-xl border px-4 py-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400",
+                  isSelected
+                    ? "border-teal-500 bg-teal-50"
+                    : "border-slate-200 bg-white hover:border-teal-300 hover:bg-teal-50/40",
+                )}
+              >
+                <p className="font-semibold text-slate-900">{ownerLabel}</p>
+                {ownerSecondary ? <p className="text-xs text-slate-500">{ownerSecondary}</p> : null}
+                <p className="mt-2 text-xs font-medium text-slate-600">
+                  {ownerGroup.reports.length} relatorio(s) • {examTypeCount} tipo(s)
+                </p>
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <p className="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
+          Nenhum compartilhamento ativo encontrado para sua conta.
+        </p>
+      )}
+    </section>
+  ) : null;
+
   if (!selectedExamGroup) {
     return (
       <div className="space-y-6">
@@ -433,11 +562,14 @@ export function ExamsDashboard() {
             <p className="mt-2 text-xs text-slate-500">Origem dos dados: {ownerSummary}</p>
           ) : null}
         </section>
+        {sharedOwnerSection}
         {scope === "mine" ? uploadSection : null}
         <div className="rounded-2xl border border-slate-200 bg-white p-8 text-slate-600">
           {scope === "mine"
             ? "Nenhum exame ainda. Envie um PDF de laboratorio para comecar."
-            : "Nenhum exame compartilhado encontrado para sua conta."}
+            : shouldChooseSharedOwner
+              ? "Selecione uma pessoa para visualizar os exames compartilhados."
+              : "Nenhum exame compartilhado encontrado para sua conta."}
         </div>
       </div>
     );
@@ -490,14 +622,23 @@ export function ExamsDashboard() {
         {scope === "shared" ? (
           <p className="mt-2 text-xs text-slate-500">
             Modo leitura. {ownerSummary ? `Origem dos dados: ${ownerSummary}` : ""}
+            {selectedOwnerLabel ? ` Pessoa selecionada: ${selectedOwnerLabel}.` : " Escolha uma pessoa para iniciar."}
           </p>
         ) : null}
       </section>
+
+      {sharedOwnerSection}
 
       {scope === "mine" ? uploadSection : null}
 
       <div className="rounded-2xl border border-white/40 bg-white/85 p-5 shadow-xl shadow-slate-300/20 backdrop-blur-sm">
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">Exames escaneados</p>
+        {scope === "shared" && selectedOwnerLabel ? (
+          <p className="mt-1 text-sm text-slate-500">
+            Tipos disponiveis para {selectedOwnerLabel}
+            {selectedOwnerMeta ? ` (${selectedOwnerMeta})` : ""}.
+          </p>
+        ) : null}
         <div className="mt-3 flex flex-wrap gap-2">
           {groupedExams.map((group) => (
             <button
@@ -644,7 +785,10 @@ export function ExamsDashboard() {
 
         <section className="rounded-2xl border border-white/40 bg-white/85 p-5 shadow-xl shadow-slate-300/20 backdrop-blur-sm">
           <h3 className="text-lg font-semibold text-slate-900">Coletas</h3>
-          <p className="text-sm text-slate-500">Todas as datas escaneadas para {selectedExamGroup.examType}.</p>
+          <p className="text-sm text-slate-500">
+            Todas as datas escaneadas para {selectedExamGroup.examType}
+            {scope === "shared" && selectedOwnerLabel ? ` de ${selectedOwnerLabel}` : ""}.
+          </p>
           <ul className="mt-4 space-y-2">
             {selectedExamGroup.reports.map((report) => (
               <li key={report.id} className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
