@@ -2,8 +2,8 @@ import { Controller, Delete, Get, Param } from '@nestjs/common';
 import { ApiOkResponse, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Auth } from 'src/auth/decorators/auth.decorator';
 import { GetUser } from 'src/auth/decorators/get-user.decorator';
+import { ReportEntity, SharedReportEntity } from './report.entity';
 import { ReportsService } from './reports.service';
-import { ReportEntity } from './report.entity';
 
 @ApiTags('Reports')
 @Controller('reports')
@@ -20,6 +20,29 @@ export class ReportsController {
   @ApiResponse({ status: 200, description: 'Ok', type: ReportEntity, isArray: true })
   findAll(@GetUser('id') userId: string) {
     return this.reportsService.findAll(userId);
+  }
+
+  @Get('shared')
+  @Auth()
+  @ApiOperation({
+    summary: 'LIST SHARED REPORTS',
+    description: 'Returns reports from owners who granted access to the authenticated user.',
+  })
+  @ApiResponse({ status: 200, description: 'Ok', type: SharedReportEntity, isArray: true })
+  findShared(@GetUser('id') userId: string) {
+    return this.reportsService.findShared(userId);
+  }
+
+  @Get('shared/:ownerId')
+  @Auth()
+  @ApiOperation({ summary: 'LIST SHARED REPORTS BY OWNER' })
+  @ApiResponse({ status: 200, description: 'Ok', type: SharedReportEntity, isArray: true })
+  @ApiResponse({ status: 404, description: 'Shared reports not found' })
+  findSharedByOwner(
+    @Param('ownerId') ownerId: string,
+    @GetUser('id') userId: string,
+  ) {
+    return this.reportsService.findSharedByOwner(ownerId, userId);
   }
 
   @Get(':id')

@@ -1,7 +1,27 @@
 "use client";
 
+import {
+  buildAbsoluteRefBand,
+  buildTimeline,
+  buildTrendSummary,
+  detectReferenceDivergence,
+  formatDate,
+  formatNumeric,
+  groupReportsByExamType,
+  parseSharedApiReports,
+  statusClass,
+  statusLabel,
+  summarizeReferenceForItem,
+  summarizeSharedOwners,
+  type DashboardReport,
+  type GroupedExam,
+  type TimelineEntry,
+} from "@/lib/exams-dashboard.helpers";
 import { clsx } from "clsx";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+
+import { apiFetch } from "@/lib/api";
+import { parseImportedReports } from "@/lib/report-import";
 import {
   CartesianGrid,
   Line,
@@ -12,14 +32,6 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { apiFetch } from "@/lib/api";
-import { parseImportedReports } from "@/lib/report-import";
-import type { ExamItem, ExamReport } from "@/lib/types";
-
-type GroupedExam = {
-  examType: string;
-  reports: ExamReport[];
-};
 
 type Strategy = "ai" | "heuristic";
 
@@ -36,88 +48,24 @@ type UploadState = {
 };
 
 type TrendMode = "absolute" | "normalized";
-
-function formatDate(isoDate: string): string {
-  return new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" }).format(
-    new Date(`${isoDate}T00:00:00`),
-  );
-}
-
-function formatNumeric(value: number): string {
-  return new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 }).format(value);
-}
-
-function formatReference(item: ExamItem): string {
-  const suffix = item.unit ? ` ${item.unit}` : "";
-  const reference = item.reference;
-
-  if (reference.type === "range") {
-    const hasMin = typeof reference.min === "number";
-    const hasMax = typeof reference.max === "number";
-
-    if (hasMin && hasMax) {
-      return `${formatNumeric(reference.min as number)} - ${formatNumeric(reference.max as number)}${suffix}`;
-    }
-
-    if (hasMin) {
-      const op = reference.minInclusive === false ? ">" : ">=";
-      return `${op} ${formatNumeric(reference.min as number)}${suffix}`;
-    }
-
-    if (hasMax) {
-      const op = reference.maxInclusive === false ? "<" : "<=";
-      return `${op} ${formatNumeric(reference.max as number)}${suffix}`;
-    }
-
-    return "N/A";
-  }
-
-  return reference.expectedValues.join(" | ");
-}
-
-function statusLabel(status: ExamItem["status"]): string {
-  switch (status) {
-    case "low":
-      return "Baixo";
-    case "high":
-      return "Alto";
-    case "normal":
-      return "Normal";
-    case "positive":
-      return "Positivo";
-    case "negative":
-      return "Negativo";
-    case "abnormal":
-      return "Fora";
-    default:
-      return "N/A";
-  }
-}
-
-function statusClass(status: ExamItem["status"]): string {
-  if (status === "normal" || status === "negative") {
-    return "bg-emerald-100 text-emerald-800";
-  }
-
-  if (status === "low" || status === "high" || status === "positive" || status === "abnormal") {
-    return "bg-rose-100 text-rose-800";
-  }
-
-  return "bg-slate-100 text-slate-700";
-}
+type ReportScope = "mine" | "shared";
 
 export function ExamsDashboard() {
-  const [reports, setReports] = useState<ExamReport[]>([]);
+  const [reports, setReports] = useState<DashboardReport[]>([]);
   const [importError, setImportError] = useState("");
   const [importSuccess, setImportSuccess] = useState("");
   const [uploads, setUploads] = useState<UploadState[]>([]);
   const [isUploading, setIsUploading] = useState(false);
-  const [strategy, setStrategy] = useState<Strategy>("ai");
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [strategy, setStrategy] = useState<Strategy>("heuristic");
   const [trendMode, setTrendMode] = useState<TrendMode>("absolute");
+  const [scope, setScope] = useState<ReportScope>("mine");
+  const [isDragActive, setIsDragActive] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    void loadReports();
-  }, []);
+    void loadReports(scope);
+  }, [scope]);
 
   function setImportFeedback(message: string, isError = false) {
     if (isError) {
@@ -130,16 +78,21 @@ export function ExamsDashboard() {
     setImportError("");
   }
 
-  async function loadReports() {
+  async function loadReports(targetScope: ReportScope) {
+    setIsRefreshing(true);
     try {
-      const json = await apiFetch<unknown>("/reports", { cache: "no-store" });
-      const parsed = parseImportedReports(json);
+      const endpoint = targetScope === "mine" ? "/reports" : "/reports/shared";
+      const json = await apiFetch<unknown>(endpoint, { cache: "no-store" });
+      const parsed = targetScope === "mine" ? parseImportedReports(json) : parseSharedApiReports(json);
       setReports(parsed);
-      setImportFeedback(`${parsed.length} relatorios carregados.`);
+      const prefix = targetScope === "mine" ? "Meus" : "Compartilhados";
+      setImportFeedback(`${prefix}: ${parsed.length} relatorios carregados.`);
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "Nao foi possivel carregar os exames do servidor.";
       setImportFeedback(message, true);
+    } finally {
+      setIsRefreshing(false);
     }
   }
 
@@ -150,8 +103,7 @@ export function ExamsDashboard() {
     await apiFetch("/uploads", { method: "POST", body: form });
   }
 
-  async function handleFiles(fileList: FileList | null) {
-    const files = fileList ? Array.from(fileList) : [];
+  async function handleFiles(files: File[]) {
     if (files.length === 0) return;
 
     const activeStrategy = strategy;
@@ -183,24 +135,54 @@ export function ExamsDashboard() {
     );
 
     setIsUploading(false);
-    await loadReports();
+    await loadReports("mine");
   }
 
-  const groupedExams = useMemo<GroupedExam[]>(() => {
-    const map = new Map<string, ExamReport[]>();
+  async function handleInputFiles(fileList: FileList | null) {
+    const files = fileList ? Array.from(fileList) : [];
+    await handleFiles(files);
+  }
 
-    for (const report of reports) {
-      const key = report.examType;
-      const current = map.get(key) ?? [];
-      current.push(report);
-      map.set(key, current);
+  function isPdfFile(file: File) {
+    return file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+  }
+
+  async function handleDroppedFiles(fileList: FileList | null) {
+    const files = fileList ? Array.from(fileList) : [];
+    const pdfFiles = files.filter(isPdfFile);
+
+    if (!pdfFiles.length) {
+      setImportFeedback("Arraste apenas arquivos PDF.", true);
+      return;
     }
 
-    return [...map.entries()].map(([examType, reports]) => ({
-      examType,
-      reports: reports.sort((a, b) => a.collectedAt.localeCompare(b.collectedAt)),
-    }));
-  }, [reports]);
+    if (pdfFiles.length < files.length) {
+      setImportFeedback("Alguns arquivos foram ignorados porque nao eram PDF.", true);
+    }
+
+    await handleFiles(pdfFiles);
+  }
+
+  function onDragOver(event: React.DragEvent<HTMLElement>) {
+    event.preventDefault();
+    if (!isUploading) {
+      setIsDragActive(true);
+    }
+  }
+
+  function onDragLeave(event: React.DragEvent<HTMLElement>) {
+    event.preventDefault();
+    setIsDragActive(false);
+  }
+
+  function onDrop(event: React.DragEvent<HTMLElement>) {
+    event.preventDefault();
+    setIsDragActive(false);
+    if (isUploading) return;
+    void handleDroppedFiles(event.dataTransfer.files);
+  }
+
+  const groupedExams = useMemo<GroupedExam[]>(() => groupReportsByExamType(reports), [reports]);
 
   const [selectedExamType, setSelectedExamType] = useState(groupedExams[0]?.examType ?? "hemograma");
 
@@ -208,6 +190,12 @@ export function ExamsDashboard() {
     () => groupedExams.find((group) => group.examType === selectedExamType) ?? groupedExams[0],
     [groupedExams, selectedExamType],
   );
+
+  const ownerSummary = useMemo(() => {
+    if (scope !== "shared") return "";
+
+    return summarizeSharedOwners(reports);
+  }, [reports, scope]);
 
   const availableItems = useMemo(() => {
     const firstReport = selectedExamGroup?.reports[0];
@@ -240,36 +228,10 @@ export function ExamsDashboard() {
     return availableItems.find((item) => item.itemKey === selectedItemKey)?.itemName ?? "";
   }, [availableItems, selectedItemKey]);
 
-  const timeline = useMemo(() => {
-    if (!selectedExamGroup) {
-      return [];
-    }
-
-    return selectedExamGroup.reports
-      .map((report) => {
-        const item = report.items.find((entry) => entry.itemKey === selectedItemKey);
-        if (!item || item.valueType !== "numeric") {
-          return null;
-        }
-
-        const min = item.reference.type === "range" ? item.reference.min : undefined;
-        const max = item.reference.type === "range" ? item.reference.max : undefined;
-        const hasComparableRange = typeof min === "number" && typeof max === "number" && max > min;
-
-        return {
-          date: report.collectedAt,
-          dateLabel: formatDate(report.collectedAt),
-          value: item.valueNumeric,
-          normalizedValue: hasComparableRange ? (item.valueNumeric - min) / (max - min) : null,
-          status: item.status,
-          unit: item.unit ?? "",
-          labName: report.labName,
-          min,
-          max,
-        };
-      })
-      .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
-  }, [selectedExamGroup, selectedItemKey]);
+  const timeline = useMemo<TimelineEntry[]>(
+    () => buildTimeline(selectedExamGroup, selectedItemKey),
+    [selectedExamGroup, selectedItemKey],
+  );
 
   const chartData = useMemo(() => {
     return timeline
@@ -280,40 +242,9 @@ export function ExamsDashboard() {
       .filter((entry): entry is (typeof timeline)[number] & { chartValue: number } => typeof entry.chartValue === "number");
   }, [timeline, trendMode]);
 
-  const trendSummary = useMemo(() => {
-    if (chartData.length < 2) {
-      return null;
-    }
+  const trendSummary = useMemo(() => buildTrendSummary(chartData, trendMode), [chartData, trendMode]);
 
-    const current = chartData[chartData.length - 1];
-    const previous = chartData[chartData.length - 2];
-    const delta = current.chartValue - previous.chartValue;
-
-    return {
-      delta,
-      direction: delta > 0 ? "subiu" : delta < 0 ? "caiu" : "estavel",
-      unit: trendMode === "absolute" ? current.unit : "% da faixa",
-    };
-  }, [chartData, trendMode]);
-
-  const absoluteRefBand = useMemo(() => {
-    const ranges = timeline.filter(
-      (entry): entry is (typeof timeline)[number] & { min: number; max: number } =>
-        typeof entry.min === "number" && typeof entry.max === "number",
-    );
-
-    if (!ranges.length) {
-      return null;
-    }
-
-    const first = ranges[0];
-    const sameRange = ranges.every((entry) => entry.min === first.min && entry.max === first.max);
-    if (!sameRange) {
-      return null;
-    }
-
-    return { min: first.min, max: first.max };
-  }, [timeline]);
+  const absoluteRefBand = useMemo(() => buildAbsoluteRefBand(timeline), [timeline]);
 
   const refBand = useMemo(() => {
     if (trendMode === "normalized") {
@@ -323,17 +254,7 @@ export function ExamsDashboard() {
     return absoluteRefBand;
   }, [absoluteRefBand, trendMode]);
 
-  const hasReferenceDivergence = useMemo(() => {
-    const signatures = new Set<string>();
-
-    for (const entry of timeline) {
-      if (typeof entry.min === "number" && typeof entry.max === "number") {
-        signatures.add(`${entry.min}:${entry.max}`);
-      }
-    }
-
-    return signatures.size > 1;
-  }, [timeline]);
+  const hasReferenceDivergence = useMemo(() => detectReferenceDivergence(timeline), [timeline]);
 
   // When an item's reference ranges differ across labs/dates, comparing absolute
   // values is misleading — default to the normalized "position in range" view.
@@ -342,13 +263,26 @@ export function ExamsDashboard() {
   }, [hasReferenceDivergence, selectedItemKey]);
 
   const uploadSection = (
-    <section className="rounded-2xl border border-white/40 bg-white/85 p-5 shadow-xl shadow-slate-300/20 backdrop-blur-sm">
+    <section
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+      className={clsx(
+        "rounded-2xl border bg-white/85 p-5 shadow-xl shadow-slate-300/20 backdrop-blur-sm transition",
+        isDragActive
+          ? "border-teal-500 ring-2 ring-teal-200"
+          : "border-white/40",
+      )}
+    >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">Entrada de dados</p>
             <h2 className="mt-1 text-lg font-semibold text-slate-900">Enviar PDF de exame</h2>
             <p className="text-sm text-slate-500">
               Selecione um ou mais PDFs de laboratorio. Os dados sao extraidos automaticamente e adicionados ao painel.
+            </p>
+            <p className="mt-1 text-xs text-slate-500">
+              Dica: voce pode arrastar e soltar os PDFs nesta area.
             </p>
             <div className="mt-3 inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white p-1 text-sm">
               <span className="px-2 text-xs font-medium text-slate-500">Metodo</span>
@@ -381,26 +315,46 @@ export function ExamsDashboard() {
             >
               {isUploading ? "Processando..." : "Enviar PDF(s)"}
               <input
+                ref={fileInputRef}
                 type="file"
                 accept="application/pdf"
                 multiple
                 disabled={isUploading}
                 className="hidden"
                 onChange={(event) => {
-                  void handleFiles(event.target.files);
+                  void handleInputFiles(event.target.files);
                   event.target.value = "";
                 }}
               />
             </label>
             <button
               type="button"
-              onClick={loadReports}
+              onClick={() => void loadReports(scope)}
               className="rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:border-slate-400"
             >
               Recarregar
             </button>
           </div>
         </div>
+
+        <button
+          type="button"
+          disabled={isUploading}
+          onClick={() => fileInputRef.current?.click()}
+          className={clsx(
+            "mt-4 flex w-full items-center justify-center rounded-2xl border-2 border-dashed px-4 py-8 text-center transition",
+            isDragActive
+              ? "border-teal-500 bg-teal-50"
+              : "border-slate-300 bg-white/70 hover:border-teal-300 hover:bg-teal-50/40",
+            isUploading && "cursor-not-allowed opacity-60",
+          )}
+        >
+          <span className="text-sm font-medium text-slate-700">
+            {isDragActive
+              ? "Solte os PDFs aqui"
+              : "Arraste e solte PDFs aqui, ou clique para selecionar"}
+          </span>
+        </button>
 
         {uploads.length > 0 ? (
           <ul className="mt-3 space-y-1 text-sm">
@@ -433,9 +387,57 @@ export function ExamsDashboard() {
   if (!selectedExamGroup) {
     return (
       <div className="space-y-6">
-        {uploadSection}
+        <section className="rounded-2xl border border-white/40 bg-white/85 p-5 shadow-xl shadow-slate-300/20 backdrop-blur-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setScope("mine")}
+                className={clsx(
+                  "rounded-full border px-4 py-2 text-sm font-medium transition",
+                  scope === "mine"
+                    ? "border-teal-500 bg-teal-600 text-white"
+                    : "border-slate-200 bg-white text-slate-700 hover:border-teal-200 hover:text-teal-700",
+                )}
+              >
+                Meus exames
+              </button>
+              <button
+                type="button"
+                onClick={() => setScope("shared")}
+                className={clsx(
+                  "rounded-full border px-4 py-2 text-sm font-medium transition",
+                  scope === "shared"
+                    ? "border-teal-500 bg-teal-600 text-white"
+                    : "border-slate-200 bg-white text-slate-700 hover:border-teal-200 hover:text-teal-700",
+                )}
+              >
+                Compartilhados comigo
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadReports(scope)}
+              disabled={isUploading || isRefreshing}
+              className={clsx(
+                "inline-flex items-center rounded-full px-4 py-2 text-sm font-semibold shadow-sm transition",
+                isUploading || isRefreshing
+                  ? "cursor-not-allowed bg-slate-300 text-slate-100"
+                  : "bg-slate-900 text-white hover:bg-slate-800",
+              )}
+            >
+              {isRefreshing ? "Atualizando..." : "Atualizar dados"}
+            </button>
+          </div>
+          {scope === "shared" && ownerSummary ? (
+            <p className="mt-2 text-xs text-slate-500">Origem dos dados: {ownerSummary}</p>
+          ) : null}
+        </section>
+        {scope === "mine" ? uploadSection : null}
         <div className="rounded-2xl border border-slate-200 bg-white p-8 text-slate-600">
-          Nenhum exame ainda. Envie um PDF de laboratorio para comecar.
+          {scope === "mine"
+            ? "Nenhum exame ainda. Envie um PDF de laboratorio para comecar."
+            : "Nenhum exame compartilhado encontrado para sua conta."}
         </div>
       </div>
     );
@@ -443,7 +445,56 @@ export function ExamsDashboard() {
 
   return (
     <div className="space-y-6">
-      {uploadSection}
+      <section className="rounded-2xl border border-white/40 bg-white/85 p-5 shadow-xl shadow-slate-300/20 backdrop-blur-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setScope("mine")}
+              className={clsx(
+                "rounded-full border px-4 py-2 text-sm font-medium transition",
+                scope === "mine"
+                  ? "border-teal-500 bg-teal-600 text-white"
+                  : "border-slate-200 bg-white text-slate-700 hover:border-teal-200 hover:text-teal-700",
+              )}
+            >
+              Meus exames
+            </button>
+            <button
+              type="button"
+              onClick={() => setScope("shared")}
+              className={clsx(
+                "rounded-full border px-4 py-2 text-sm font-medium transition",
+                scope === "shared"
+                  ? "border-teal-500 bg-teal-600 text-white"
+                  : "border-slate-200 bg-white text-slate-700 hover:border-teal-200 hover:text-teal-700",
+              )}
+            >
+              Compartilhados comigo
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => void loadReports(scope)}
+            disabled={isUploading || isRefreshing}
+            className={clsx(
+              "inline-flex items-center rounded-full px-4 py-2 text-sm font-semibold shadow-sm transition",
+              isUploading || isRefreshing
+                ? "cursor-not-allowed bg-slate-300 text-slate-100"
+                : "bg-slate-900 text-white hover:bg-slate-800",
+            )}
+          >
+            {isRefreshing ? "Atualizando..." : "Atualizar dados"}
+          </button>
+        </div>
+        {scope === "shared" ? (
+          <p className="mt-2 text-xs text-slate-500">
+            Modo leitura. {ownerSummary ? `Origem dos dados: ${ownerSummary}` : ""}
+          </p>
+        ) : null}
+      </section>
+
+      {scope === "mine" ? uploadSection : null}
 
       <div className="rounded-2xl border border-white/40 bg-white/85 p-5 shadow-xl shadow-slate-300/20 backdrop-blur-sm">
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">Exames escaneados</p>
@@ -478,6 +529,9 @@ export function ExamsDashboard() {
             <div>
               <h2 className="text-lg font-semibold text-slate-900">Historico de {selectedExamGroup.examType}</h2>
               <p className="text-sm text-slate-500">Escolha um item do painel para acompanhar tendencia.</p>
+              {scope === "shared" ? (
+                <p className="mt-1 text-xs font-medium text-slate-500">Apenas visualizacao para exames compartilhados.</p>
+              ) : null}
               {hasReferenceDivergence ? (
                 <p className="mt-1 text-xs font-medium text-amber-700">
                   Referencias variam entre laboratorios/datas. Use "Posicao na referencia" para comparar melhor.
@@ -596,6 +650,9 @@ export function ExamsDashboard() {
               <li key={report.id} className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
                 <p className="font-semibold text-slate-800">{formatDate(report.collectedAt)}</p>
                 <p className="text-slate-500">{report.labName}</p>
+                {scope === "shared" && report.ownerName ? (
+                  <p className="text-xs text-slate-500">Compartilhado por: {report.ownerName}</p>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -657,17 +714,7 @@ export function ExamsDashboard() {
                   })}
                   <td className="border-l border-slate-200 px-4 py-3 text-slate-700">
                     {(() => {
-                      const references = selectedExamGroup.reports
-                        .map((report) => report.items.find((entry) => entry.itemKey === item.itemKey))
-                        .filter((entry): entry is ExamItem => Boolean(entry))
-                        .map((entry) => formatReference(entry));
-
-                      const uniqueReferences = [...new Set(references)];
-                      if (uniqueReferences.length <= 1) {
-                        return uniqueReferences[0] ?? "N/A";
-                      }
-
-                      return "Varia por laboratorio/data";
+                      return summarizeReferenceForItem(selectedExamGroup.reports, item.itemKey);
                     })()}
                   </td>
                 </tr>

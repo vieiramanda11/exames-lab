@@ -49,6 +49,21 @@ model User {
   shareInvites   ShareInvite[]
   accessGranted  ExamAccess[] @relation("AccessOwner")
   accessReceived ExamAccess[] @relation("AccessViewer")
+  following      UserFollow[] @relation("FollowFollower")
+  followers      UserFollow[] @relation("FollowFollowed")
+}
+
+/// "follower follows followed" social relation. This does not grant exam access
+/// by itself; sharing is controlled separately via ShareInvite/ExamAccess.
+model UserFollow {
+  id         String   @id @default(uuid())
+  followerId String
+  follower   User     @relation("FollowFollower", fields: [followerId], references: [id], onDelete: Cascade)
+  followedId String
+  followed   User     @relation("FollowFollowed", fields: [followedId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@unique([followerId, followedId])
 }
 
 /// An invite link (/invite/{token}) created by a user so someone else can view

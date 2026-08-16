@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { auth0 } from "./lib/auth0";
 
 const AUTH_ROUTES = /^\/auth\//;
+const PUBLIC_ROUTES = /^\/(auth\/|landing)/;
 
 export async function proxy(req: NextRequest) {
   // The Auth0 SDK owns /auth/login, /auth/callback, /auth/logout, /auth/credentials.
@@ -9,12 +10,17 @@ export async function proxy(req: NextRequest) {
     return await auth0.middleware(req);
   }
 
-  // Every other route requires a session.
+  // /landing is publicly accessible so unauthenticated users can reach it.
+  if (PUBLIC_ROUTES.test(req.nextUrl.pathname)) {
+    return NextResponse.next();
+  }
+
+  // Every other route requires a session — send to landing so the user can choose.
   const session = await auth0.getSession(req);
   if (!session) {
-    const loginUrl = new URL("/auth/login", req.nextUrl.origin);
-    loginUrl.searchParams.set("returnTo", req.nextUrl.pathname + req.nextUrl.search);
-    return NextResponse.redirect(loginUrl);
+    const landingUrl = new URL("/landing", req.nextUrl.origin);
+    landingUrl.searchParams.set("returnTo", req.nextUrl.pathname + req.nextUrl.search);
+    return NextResponse.redirect(landingUrl);
   }
 
   return NextResponse.next();

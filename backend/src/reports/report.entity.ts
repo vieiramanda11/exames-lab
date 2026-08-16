@@ -1,8 +1,9 @@
+import type { ExamItem, ExamReport, User } from '@generated/prisma/client';
 import { ApiProperty } from '@nestjs/swagger';
-import type { ExamItem, ExamReport } from '@generated/prisma/client';
 import type { Reference } from '../extraction/report.types';
 
 type ReportWithItems = ExamReport & { items: ExamItem[] };
+type ReportWithItemsAndUser = ExamReport & { items: ExamItem[]; user: User };
 
 export class ExamItemEntity {
   @ApiProperty({ example: 'hemoglobina' })
@@ -53,6 +54,22 @@ export class ReportEntity {
   items: ExamItemEntity[];
 }
 
+export class ReportOwnerEntity {
+  @ApiProperty({ example: '0962efbb-d7c4-47df-b4e0-7ef559b594d3' })
+  id: string;
+
+  @ApiProperty({ example: 'amanda@example.com' })
+  email: string;
+
+  @ApiProperty({ example: 'Amanda Vieira' })
+  name: string;
+}
+
+export class SharedReportEntity extends ReportEntity {
+  @ApiProperty({ type: ReportOwnerEntity })
+  owner: ReportOwnerEntity;
+}
+
 const isoDate = (date: Date): string => date.toISOString().slice(0, 10);
 
 /** Serialize a Prisma report (+items) into the ExamReportInput shape the frontend expects. */
@@ -73,5 +90,16 @@ export function toReportEntity(report: ReportWithItems): ReportEntity {
       valueText: item.valueText ?? undefined,
       reference: item.reference as unknown as Reference,
     })),
+  };
+}
+
+export function toSharedReportEntity(report: ReportWithItemsAndUser): SharedReportEntity {
+  return {
+    ...toReportEntity(report),
+    owner: {
+      id: report.user.id,
+      email: report.user.email,
+      name: report.user.name,
+    },
   };
 }

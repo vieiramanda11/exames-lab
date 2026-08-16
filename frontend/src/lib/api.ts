@@ -15,6 +15,52 @@ export type CurrentUser = {
   createdAt: string;
 };
 
+export type FollowUser = {
+  id: string;
+  email: string;
+  name: string;
+  image?: string;
+  role: UserRole;
+  crm?: string;
+  followedAt: string;
+};
+
+export type FollowList = {
+  followers: FollowUser[];
+  following: FollowUser[];
+};
+
+export type ShareInvite = {
+  id: string;
+  token: string;
+  expiresAt?: string;
+  revokedAt?: string;
+  createdAt: string;
+  acceptedCount: number;
+};
+
+export type SharingAccessUser = {
+  id: string;
+  email: string;
+  name: string;
+  image?: string;
+  role: UserRole;
+  crm?: string;
+};
+
+export type SharingAccess = {
+  id: string;
+  owner: SharingAccessUser;
+  viewer: SharingAccessUser;
+  inviteId?: string;
+  createdAt: string;
+};
+
+export type SharingAccessList = {
+  granted: SharingAccess[];
+  received: SharingAccess[];
+};
+
 export class ApiError extends Error {
   statusCode: number;
   error: string;
@@ -61,5 +107,55 @@ export async function apiFetch<T = unknown>(
     }
   }
 
-  return response.json() as Promise<T>;
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
+  const text = await response.text();
+  if (!text) {
+    return undefined as T;
+  }
+
+  return JSON.parse(text) as T;
+}
+
+export async function listFollows(): Promise<FollowList> {
+  return apiFetch<FollowList>("/users/follows", { cache: "no-store" });
+}
+
+export async function followUser(targetUserId: string): Promise<FollowUser> {
+  return apiFetch<FollowUser>(`/users/follows/${encodeURIComponent(targetUserId)}`, {
+    method: "POST",
+  });
+}
+
+export async function unfollowUser(targetUserId: string): Promise<void> {
+  await apiFetch(`/users/follows/${encodeURIComponent(targetUserId)}`, {
+    method: "DELETE",
+  });
+}
+
+export async function createInvite(): Promise<ShareInvite> {
+  return apiFetch<ShareInvite>("/sharing/invites", { method: "POST" });
+}
+
+export async function listInvites(): Promise<ShareInvite[]> {
+  return apiFetch<ShareInvite[]>("/sharing/invites", { cache: "no-store" });
+}
+
+export async function revokeInvite(inviteId: string): Promise<ShareInvite> {
+  return apiFetch<ShareInvite>(`/sharing/invites/${encodeURIComponent(inviteId)}`, {
+    method: "DELETE",
+  });
+}
+
+export async function acceptInvite(token: string): Promise<SharingAccess> {
+  return apiFetch<SharingAccess>("/sharing/invites/accept", {
+    method: "POST",
+    body: JSON.stringify({ token }),
+  });
+}
+
+export async function listSharingAccesses(): Promise<SharingAccessList> {
+  return apiFetch<SharingAccessList>("/sharing/accesses", { cache: "no-store" });
 }
