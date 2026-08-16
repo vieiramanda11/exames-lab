@@ -46,6 +46,6 @@ jobs:
       - name: Deploy to Azure Web App (API)
         uses: azure/webapps-deploy@v3
         with:
-          app-name: exames-lab-api-amanda-bpejfahka3dzgda6
+          app-name: exames-lab-api-amanda
           publish-profile: ${{ secrets.AZURE_PUBLISH_PROFILE_API }}
           package: backend
