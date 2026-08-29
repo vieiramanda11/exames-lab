@@ -89,6 +89,26 @@ describe('parseNumericReference', () => {
     });
   });
 
+  it('prefers the last explicit range when age ranges appear before lab bounds', () => {
+    expect(parseNumericReference('ADULTOS DE 20 A 79 ANOS: DE 4,5 A 11,0')).toEqual({
+      type: 'range',
+      min: 4.5,
+      max: 11,
+      minInclusive: true,
+      maxInclusive: true,
+    });
+  });
+
+  it('parses plain two-number tabular bounds without connectors', () => {
+    expect(parseNumericReference('4,11 milhoes/mm3 4,0 5,2')).toEqual({
+      type: 'range',
+      min: 4,
+      max: 5.2,
+      minInclusive: true,
+      maxInclusive: true,
+    });
+  });
+
   it('returns a bare range when there is no parseable reference', () => {
     expect(parseNumericReference('')).toEqual({ type: 'range' });
     expect(parseNumericReference('N/A')).toEqual({ type: 'range' });

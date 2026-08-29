@@ -59,7 +59,7 @@ export function ExamsDashboard() {
   const [uploads, setUploads] = useState<UploadState[]>([]);
   const [isUploading, setIsUploading] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [deletingReportId, setDeletingReportId] = useState<string>("");
+  const [isDeletingAllReports, setIsDeletingAllReports] = useState(false);
   const [strategy, setStrategy] = useState<Strategy>("heuristic");
   const [trendMode, setTrendMode] = useState<TrendMode>("absolute");
   const [scope, setScope] = useState<ReportScope>("mine");
@@ -147,27 +147,50 @@ export function ExamsDashboard() {
     await handleFiles(files);
   }
 
-  async function handleDeleteReport(reportId: string) {
+  async function handleDeleteReport() {
     if (scope !== "mine") {
       return;
     }
 
-    const shouldDelete = window.confirm("Tem certeza que deseja deletar este exame?");
+    const reportIds = reports.map((report) => report.id);
+    if (!reportIds.length) {
+      return;
+    }
+
+    const shouldDelete = window.confirm(
+      `Tem certeza que deseja deletar TODOS os exames da sua conta? (${reportIds.length})`,
+    );
     if (!shouldDelete) {
       return;
     }
 
-    setDeletingReportId(reportId);
+    setIsDeletingAllReports(true);
 
     try {
-      await apiFetch(`/reports/${encodeURIComponent(reportId)}`, { method: "DELETE" });
-      setImportFeedback("Exame deletado com sucesso.");
+      const results = await Promise.allSettled(
+        reportIds.map((reportId) =>
+          apiFetch(`/reports/${encodeURIComponent(reportId)}`, { method: "DELETE" }),
+        ),
+      );
+
+      const deletedCount = results.filter((result) => result.status === "fulfilled").length;
+      const failedCount = results.length - deletedCount;
+
+      if (failedCount > 0) {
+        setImportFeedback(
+          `Foram deletados ${deletedCount} exame(s), mas ${failedCount} falharam. Tente novamente.`,
+          true,
+        );
+      } else {
+        setImportFeedback(`Todos os ${deletedCount} exame(s) foram deletados com sucesso.`);
+      }
+
       await loadReports("mine");
     } catch (error) {
       const message = error instanceof Error ? error.message : "Nao foi possivel deletar o exame.";
       setImportFeedback(message, true);
     } finally {
-      setDeletingReportId("");
+      setIsDeletingAllReports(false);
     }
   }
 
@@ -828,16 +851,16 @@ export function ExamsDashboard() {
                   {scope === "mine" ? (
                     <button
                       type="button"
-                      disabled={deletingReportId === report.id}
-                      onClick={() => void handleDeleteReport(report.id)}
+                      disabled={isDeletingAllReports}
+                      onClick={() => void handleDeleteReport()}
                       className={clsx(
                         "rounded-full border px-3 py-1 text-xs font-semibold transition",
-                        deletingReportId === report.id
+                        isDeletingAllReports
                           ? "cursor-not-allowed border-rose-100 bg-rose-100 text-rose-500"
                           : "border-rose-200 bg-white text-rose-700 hover:border-rose-400 hover:bg-rose-50",
                       )}
                     >
-                      {deletingReportId === report.id ? "Deletando..." : "Deletar"}
+                      {isDeletingAllReports ? "Deletando tudo..." : "Deletar todos"}
                     </button>
                   ) : null}
                 </div>

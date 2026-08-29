@@ -24,20 +24,28 @@ export function parseNumericReference(rawText: string): NumericReference {
   const ref: NumericReference = { type: 'range' };
   if (!text) return ref;
 
-  // Range: "X a Y" or "X - Y" or "X ate Y"
-  const range = text.match(/(?:entre\s+)?(-?[\d.,]+)\s*(?:a|ate|-|–|até|à|e)\s*(-?[\d.,]+)/);
-  if (range) {
-    const min = parseBrazilianNumber(range[1]);
-    const max = parseBrazilianNumber(range[2]);
-    if (min !== null) {
-      ref.min = min;
-      ref.minInclusive = true;
+  // Range: "X a Y" or "X - Y" or "X ate Y".
+  // Some references contain age ranges before the actual lab range, so prefer
+  // the LAST explicit range found in the line.
+  const ranges = [
+    ...text.matchAll(
+      /(?:entre\s+|de\s+)?(-?[\d.,]+)\s*(?:a|ate|-|–|até|à|e)\s*(-?[\d.,]+)/g,
+    ),
+  ];
+  for (let i = ranges.length - 1; i >= 0; i--) {
+    const min = parseBrazilianNumber(ranges[i][1]);
+    const max = parseBrazilianNumber(ranges[i][2]);
+    if (min !== null || max !== null) {
+      if (min !== null) {
+        ref.min = min;
+        ref.minInclusive = true;
+      }
+      if (max !== null) {
+        ref.max = max;
+        ref.maxInclusive = true;
+      }
+      return ref;
     }
-    if (max !== null) {
-      ref.max = max;
-      ref.maxInclusive = true;
-    }
-    if (ref.min !== undefined || ref.max !== undefined) return ref;
   }
 
   const firstNumber = () => {
@@ -68,6 +76,25 @@ export function parseNumericReference(rawText: string): NumericReference {
     if (v !== null) {
       const inclusive = /acima de/.test(text);
       return { type: 'range', min: v, minInclusive: inclusive };
+    }
+  }
+
+  // Fallback for tabular labs that print bounds as two plain numbers
+  // (e.g. "4,0 5,2"), without connectors.
+  const bounds = [...text.matchAll(/-?[\d.,]+/g)]
+    .map((m) => parseBrazilianNumber(m[0]))
+    .filter((n): n is number => n !== null);
+  if (bounds.length >= 2) {
+    const min = bounds[bounds.length - 2];
+    const max = bounds[bounds.length - 1];
+    if (min <= max) {
+      return {
+        type: 'range',
+        min,
+        minInclusive: true,
+        max,
+        maxInclusive: true,
+      };
     }
   }
 

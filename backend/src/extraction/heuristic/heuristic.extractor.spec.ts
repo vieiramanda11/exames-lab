@@ -242,6 +242,71 @@ describe('HeuristicExtractor (integration, mocked pdf2json)', () => {
     });
   });
 
+  it('recovers hemogram references when they are listed in separate reference lines', async () => {
+    mockPdfData = {
+      Pages: [
+        {
+          Texts: [
+            t(1, 1, 'Sao Marcos'),
+            t(1, 2, 'Coleta: 02/02/2021'),
+            t(1, 3, 'Hemograma'),
+            t(1, 4, 'Hemacias 3,76 milhoes/mm3'),
+            t(1, 5, 'Hemoglobina 11,9 g/dL'),
+            t(1, 6, 'Hematocrito 35 %'),
+            t(1, 7, 'VALORES DE REFERENCIA'),
+            t(1, 8, 'Hemacias: 4,0 a 5,2 milhoes/mm3'),
+            t(1, 9, 'Hemoglobina: 12,0 a 16,0 g/dL'),
+            t(1, 10, 'Hematocrito: 36 a 46 %'),
+          ],
+        },
+      ],
+    };
+
+    const extractor = new HeuristicExtractor();
+    const { reports } = await extractor.extract(file);
+    const report = reports.find((r) => r.examType === 'hemograma') ?? reports[0];
+
+    const hemacias = report.items.find((i) => i.itemKey === 'hemacias');
+    const hemoglobina = report.items.find((i) => i.itemKey === 'hemoglobina');
+    const hematocrito = report.items.find((i) => i.itemKey === 'hematocrito');
+
+    expect(hemacias).toMatchObject({
+      valueType: 'numeric',
+      valueNumeric: 3.76,
+      reference: {
+        type: 'range',
+        min: 4,
+        max: 5.2,
+        minInclusive: true,
+        maxInclusive: true,
+      },
+    });
+
+    expect(hemoglobina).toMatchObject({
+      valueType: 'numeric',
+      valueNumeric: 11.9,
+      reference: {
+        type: 'range',
+        min: 12,
+        max: 16,
+        minInclusive: true,
+        maxInclusive: true,
+      },
+    });
+
+    expect(hematocrito).toMatchObject({
+      valueType: 'numeric',
+      valueNumeric: 35,
+      reference: {
+        type: 'range',
+        min: 36,
+        max: 46,
+        minInclusive: true,
+        maxInclusive: true,
+      },
+    });
+  });
+
   it('accepts cytology report with categorical findings', async () => {
     mockPdfData = {
       Pages: [

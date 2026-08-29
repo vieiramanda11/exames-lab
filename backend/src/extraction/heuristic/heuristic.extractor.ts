@@ -44,18 +44,52 @@ const UNIT_LIKE = /^[%µμA-Za-z][%µμA-Za-z0-9/.,^-]*$/;
 const RESULT_REF_DELIMITER = /\s+A\s+A\s+/;
 // Item names that are actually reference-line / narrative fragments, not analytes.
 const GENERIC_NAME_HEAD = new Set([
-  'resultado', 'resultados', 'de', 'a', 'ate', 'valor', 'valores', 'por',
-  'para', 'mulher', 'mulheres', 'homem', 'homens', 'adulto', 'adultos',
-  'crianca', 'criancas', 'gestantes', 'pediatricos', 'sangue', 'menos',
-  'acima', 'abaixo', 'superior', 'superiores', 'inferior', 'inferiores',
-  'apos', 'recem', 'primeiro', 'segundo', 'terceiro', 'os', 'rg', 'cpf',
+  'resultado',
+  'resultados',
+  'de',
+  'a',
+  'ate',
+  'valor',
+  'valores',
+  'por',
+  'para',
+  'mulher',
+  'mulheres',
+  'homem',
+  'homens',
+  'adulto',
+  'adultos',
+  'crianca',
+  'criancas',
+  'gestantes',
+  'pediatricos',
+  'sangue',
+  'menos',
+  'acima',
+  'abaixo',
+  'superior',
+  'superiores',
+  'inferior',
+  'inferiores',
+  'apos',
+  'recem',
+  'primeiro',
+  'segundo',
+  'terceiro',
+  'os',
+  'rg',
+  'cpf',
 ]);
 
 function isGenericName(itemKey: string): boolean {
   if (!itemKey) return true;
   if (GENERIC_NAME_HEAD.has(itemKey.split('_')[0])) return true;
   // reference-sentence fragments ("colesterol_hdl_superior_a", "..._de", "..._a", "tanner")
-  if (/(^|_)(inferior|superior|maior|menor|igual|entre|acima|abaixo)(_|$)/.test(itemKey)) {
+  if (
+    /(^|_)(inferior|superior|maior|menor|igual|entre|acima|abaixo)(_|$)/.test(
+      itemKey,
+    )
+  ) {
     return true;
   }
   if (/_(de|a)$/.test(itemKey) || itemKey === 'tanner') return true;
@@ -63,7 +97,9 @@ function isGenericName(itemKey: string): boolean {
 }
 
 function stripAccents(text: string): string {
-  return text.normalize('NFD').replace(new RegExp('[\\u0300-\\u036f]', 'g'), '');
+  return text
+    .normalize('NFD')
+    .replace(new RegExp('[\\u0300-\\u036f]', 'g'), '');
 }
 
 /** decodeURIComponent that never throws on malformed % sequences (some labs emit them). */
@@ -133,8 +169,15 @@ export class HeuristicExtractor implements PdfExtractor {
     let reports = this.buildReports(rows, labName, collectedAt, reportedAt);
     const strictItems = reports.reduce((sum, r) => sum + r.items.length, 0);
     if (reports.length === 0 || reports.every((r) => r.items.length === 0)) {
-      reports = this.buildSalvageReports(rows, labName, collectedAt, reportedAt);
+      reports = this.buildSalvageReports(
+        rows,
+        labName,
+        collectedAt,
+        reportedAt,
+      );
     }
+
+    this.enrichMissingNumericReferences(reports, rows);
 
     const salvageItems = reports.reduce((sum, r) => sum + r.items.length, 0);
     if (reports.length === 0 || reports.every((r) => r.items.length === 0)) {
@@ -178,6 +221,111 @@ export class HeuristicExtractor implements PdfExtractor {
     return { reports: reports.filter((r) => r.items.length > 0) };
   }
 
+  private enrichMissingNumericReferences(
+    reports: ExamReportInput[],
+    rows: Row[],
+  ): void {
+    const referenceByItemKey = this.indexNumericReferences(rows);
+    if (referenceByItemKey.size === 0) {
+      return;
+    }
+
+    for (const report of reports) {
+      for (const item of report.items) {
+        if (item.valueType !== 'numeric') {
+          continue;
+        }
+
+        if (this.hasReferenceBounds(item.reference)) {
+          continue;
+        }
+
+        const byKey = referenceByItemKey.get(item.itemKey);
+        const byName = referenceByItemKey.get(slugify(item.itemName));
+        const recovered = byKey ?? byName;
+
+        if (recovered && this.hasReferenceBounds(recovered)) {
+          item.reference = recovered;
+        }
+      }
+    }
+  }
+
+  private hasReferenceBounds(
+    reference: ExamItemInput['reference'],
+  ): boolean {
+    return (
+      reference.type === 'range' &&
+      (typeof reference.min === 'number' || typeof reference.max === 'number')
+    );
+  }
+
+  private indexNumericReferences(
+    rows: Row[],
+  ): Map<string, ReturnType<typeof parseNumericReference>> {
+    const references = new Map<
+      string,
+      ReturnType<typeof parseNumericReference>
+    >();
+
+    for (const row of rows) {
+      const raw = row.text.trim();
+      if (!raw) continue;
+
+      const normalized = stripAccents(raw).toLowerCase();
+      if (/^resultado[\s:]/.test(normalized)) continue;
+      if (!/[\d]/.test(raw)) continue;
+      if (
+        !/(?:[\d.,]+\s*(?:a|ate|até|-|–)\s*[\d.,]+|inferior|menor que|<=|≤|superior|maior que|>=|≥|acima de|abaixo de|entre)/.test(
+          normalized,
+        )
+      ) {
+        continue;
+      }
+
+      const colonIndex = raw.indexOf(':');
+      const firstNumberIndex = raw.search(/-?[\d.,]/);
+
+      let namePart = '';
+      let referenceText = '';
+
+      if (colonIndex > 0) {
+        namePart = raw.slice(0, colonIndex).trim();
+        referenceText = raw.slice(colonIndex + 1).trim();
+      } else if (firstNumberIndex > 0) {
+        namePart = raw.slice(0, firstNumberIndex).trim();
+        referenceText = raw.slice(firstNumberIndex).trim();
+      }
+
+      if (!namePart || !referenceText) continue;
+
+      const cleanName = namePart
+        .replace(
+          /\b(adultos?|criancas?|homens?|mulheres?|gestantes?|idade|idades|anos?)\b.*$/i,
+          '',
+        )
+        .replace(/[-:\s]+$/, '')
+        .trim();
+
+      if (!cleanName || /\d/.test(cleanName)) continue;
+
+      const cleanNameNorm = stripAccents(cleanName).toLowerCase();
+      if (NON_ITEM_LINE.test(cleanNameNorm)) continue;
+
+      const key = slugify(cleanName);
+      if (isGenericName(key)) continue;
+
+      const parsed = parseNumericReference(referenceText);
+      if (!this.hasReferenceBounds(parsed)) continue;
+
+      if (!references.has(key)) {
+        references.set(key, parsed);
+      }
+    }
+
+    return references;
+  }
+
   // --- pdf2json: buffer -> rows of positioned tokens -------------------------
 
   private async parseRows(buffer: Buffer): Promise<ParseRowsResult> {
@@ -205,7 +353,11 @@ export class HeuristicExtractor implements PdfExtractor {
     return new Promise((resolve) => {
       const parser = new PDFParser();
       parser.on('pdfParser_dataError', () =>
-        resolve({ rows: [], source: 'pdf2json', fallbackReason: 'pdf2json_data_error' }),
+        resolve({
+          rows: [],
+          source: 'pdf2json',
+          fallbackReason: 'pdf2json_data_error',
+        }),
       );
       parser.on('pdfParser_dataReady', (data: unknown) => {
         try {
@@ -213,16 +365,28 @@ export class HeuristicExtractor implements PdfExtractor {
           resolve(
             rows.length > 0
               ? { rows, source: 'pdf2json' }
-              : { rows: [], source: 'pdf2json', fallbackReason: 'pdf2json_empty_rows' },
+              : {
+                  rows: [],
+                  source: 'pdf2json',
+                  fallbackReason: 'pdf2json_empty_rows',
+                },
           );
         } catch {
-          resolve({ rows: [], source: 'pdf2json', fallbackReason: 'pdf2json_reconstruct_error' });
+          resolve({
+            rows: [],
+            source: 'pdf2json',
+            fallbackReason: 'pdf2json_reconstruct_error',
+          });
         }
       });
       try {
         parser.parseBuffer(buffer);
       } catch {
-        resolve({ rows: [], source: 'pdf2json', fallbackReason: 'pdf2json_parseBuffer_throw' });
+        resolve({
+          rows: [],
+          source: 'pdf2json',
+          fallbackReason: 'pdf2json_parseBuffer_throw',
+        });
       }
     });
   }
@@ -244,10 +408,13 @@ export class HeuristicExtractor implements PdfExtractor {
         .map((line) => line.replace(/\s+/g, ' ').trim())
         .filter((line) => this.isUsefulFallbackLine(line));
 
-      const deduped = Array.from(new Set(lines));
+      const merged = this.mergeDetachedReferenceLines(lines);
+      const deduped = Array.from(new Set(merged));
       return deduped.map((line, index) => ({
         y: index,
-        tokens: line.split(/\s+/).map((token, tokenIndex) => ({ x: tokenIndex, text: token })),
+        tokens: line
+          .split(/\s+/)
+          .map((token, tokenIndex) => ({ x: tokenIndex, text: token })),
         text: line,
       }));
     } catch {
@@ -255,7 +422,10 @@ export class HeuristicExtractor implements PdfExtractor {
     }
   }
 
-  private extractRowsFromFlateStreams(buffer: Buffer): { rows: Row[]; usedPlainFallback: boolean } {
+  private extractRowsFromFlateStreams(buffer: Buffer): {
+    rows: Row[];
+    usedPlainFallback: boolean;
+  } {
     const binary = buffer.toString('latin1');
     const lines: string[] = [];
     let usedPlainFallback = false;
@@ -288,12 +458,16 @@ export class HeuristicExtractor implements PdfExtractor {
     }
 
     const deduped = Array.from(
-      new Set(lines.map((line) => line.trim()).filter((line) => line.length >= 3)),
+      new Set(
+        lines.map((line) => line.trim()).filter((line) => line.length >= 3),
+      ),
     );
 
     const rows = deduped.map((text, index) => ({
       y: index,
-      tokens: text.split(/\s+/).map((token, tokenIndex) => ({ x: tokenIndex, text: token })),
+      tokens: text
+        .split(/\s+/)
+        .map((token, tokenIndex) => ({ x: tokenIndex, text: token })),
       text,
     }));
 
@@ -323,14 +497,20 @@ export class HeuristicExtractor implements PdfExtractor {
       for (const op of ops) {
         if (/\)\s*Tj$/.test(op)) {
           const literal = op.match(/\((?:\\.|[^\\)])*\)\s*Tj$/)?.[0] ?? '';
-          const line = this.decodePdfLiteral(literal.replace(/\s*Tj$/, '').trim());
+          const line = this.decodePdfLiteral(
+            literal.replace(/\s*Tj$/, '').trim(),
+          );
           if (this.isUsefulFallbackLine(line)) lines.push(line);
           continue;
         }
 
         const arrayBody = op.match(/^\[(.*)\]\s*TJ$/s)?.[1] ?? '';
         const literals = arrayBody.match(/\((?:\\.|[^\\)])*\)/g) ?? [];
-        const line = literals.map((lit) => this.decodePdfLiteral(lit)).join(' ').replace(/\s+/g, ' ').trim();
+        const line = literals
+          .map((lit) => this.decodePdfLiteral(lit))
+          .join(' ')
+          .replace(/\s+/g, ' ')
+          .trim();
         if (this.isUsefulFallbackLine(line)) lines.push(line);
       }
     }
@@ -366,8 +546,38 @@ export class HeuristicExtractor implements PdfExtractor {
 
   private isUsefulFallbackLine(line: string): boolean {
     if (!line || line.length < 3) return false;
-    if (!/[A-Za-zÀ-ÿ]/.test(line)) return false;
-    return !/^(obj|endobj|stream|endstream|xref|trailer|startxref|\/|<<|>>|R\b)/i.test(line);
+    // pdf-parse splits some table columns into consecutive lines. Preserve a
+    // numeric reference such as "3,80 a 5,80 /mm³" so it can be reattached to
+    // the measured-value line immediately above it.
+    if (!/[A-Za-zÀ-ÿ]/.test(line) && !this.isDetachedReferenceLine(line))
+      return false;
+    return !/^(obj|endobj|stream|endstream|xref|trailer|startxref|\/|<<|>>|R\b)/i.test(
+      line,
+    );
+  }
+
+  private isDetachedReferenceLine(line: string): boolean {
+    const normalized = stripAccents(line).toLowerCase().trim();
+    return /^-?[\d.,]+\s*(?:a|ate|-|–)\s*-?[\d.,]+(?:\s|$)/.test(normalized);
+  }
+
+  private mergeDetachedReferenceLines(lines: string[]): string[] {
+    const merged: string[] = [];
+
+    for (const line of lines) {
+      if (this.isDetachedReferenceLine(line) && merged.length > 0) {
+        const previous = merged[merged.length - 1];
+        // Results have both a label/unit and a number. This guard avoids
+        // attaching age/reference ranges to headings or narrative paragraphs.
+        if (/[A-Za-zÀ-ÿ%µμ]/.test(previous) && /\d/.test(previous)) {
+          merged[merged.length - 1] = `${previous} ${line}`;
+          continue;
+        }
+      }
+      merged.push(line);
+    }
+
+    return merged;
   }
 
   private reconstructRows(data: unknown): Row[] {
@@ -380,7 +590,9 @@ export class HeuristicExtractor implements PdfExtractor {
 
       for (const t of texts) {
         const item = t as { x: number; y: number; R?: { T: string }[] };
-        const text = demojibake((item.R ?? []).map((r) => safeDecode(r.T)).join(''))
+        const text = demojibake(
+          (item.R ?? []).map((r) => safeDecode(r.T)).join(''),
+        )
           // strip NUL and other C0 control chars (Postgres text can't store 0x00)
           .replace(new RegExp('[\\u0000-\\u001f\\u007f]', 'g'), '')
           .trim();
@@ -411,7 +623,10 @@ export class HeuristicExtractor implements PdfExtractor {
     return 'Laboratorio';
   }
 
-  private detectDates(text: string): { collectedAt: string; reportedAt?: string } {
+  private detectDates(text: string): {
+    collectedAt: string;
+    reportedAt?: string;
+  } {
     const normalized = stripAccents(text).toLowerCase();
     const nearColeta = normalized.match(
       /(?:data da coleta|coleta|cadastro|admissao)[^0-9]{0,20}(\d{2})\/(\d{2})\/(\d{4})/,
@@ -473,7 +688,8 @@ export class HeuristicExtractor implements PdfExtractor {
       }
 
       if (/serie branca/.test(t)) whiteSeries = true;
-      else if (/serie vermelha|contagem de plaquetas/.test(t)) whiteSeries = false;
+      else if (/serie vermelha|contagem de plaquetas/.test(t))
+        whiteSeries = false;
 
       if (/^fontes/.test(t)) {
         skipping = true;
@@ -563,10 +779,19 @@ export class HeuristicExtractor implements PdfExtractor {
       const maybeTitle = this.extractPotentialTitle(line);
       if (maybeTitle) currentAnalyte = maybeTitle;
 
-      const looseItem = this.parseLooseLine(line, rows, i, currentAnalyte, currentType);
+      const looseItem = this.parseLooseLine(
+        line,
+        rows,
+        i,
+        currentAnalyte,
+        currentType,
+      );
       if (looseItem) {
         const targetType = inferExamType(looseItem.itemName);
-        push(targetType === FALLBACK_EXAM_TYPE ? currentType : targetType, looseItem);
+        push(
+          targetType === FALLBACK_EXAM_TYPE ? currentType : targetType,
+          looseItem,
+        );
       }
     }
 
@@ -607,7 +832,9 @@ export class HeuristicExtractor implements PdfExtractor {
     if (NON_ITEM_LINE.test(normalized)) return null;
 
     // Name: value unit [ref]
-    const colonNumeric = line.match(/^\s*([A-Za-zÀ-ÿ0-9*._\-\s\/()]+?)\s*:\s*([\d.,]+)\s*([^\s]+)?\s*(.*)$/);
+    const colonNumeric = line.match(
+      /^\s*([A-Za-zÀ-ÿ0-9*._\-\s\/()]+?)\s*:\s*([\d.,]+)\s*([^\s]+)?\s*(.*)$/,
+    );
     if (colonNumeric) {
       const itemName = colonNumeric[1].replace(/\*+$/, '').trim();
       const value = parseBrazilianNumber(colonNumeric[2]);
@@ -699,7 +926,11 @@ export class HeuristicExtractor implements PdfExtractor {
         endIndex = j;
         continue;
       }
-      if (/^_{3,}|^-{3,}/.test(t) || this.asSectionHeader(row) || this.isTitleLine(row)) {
+      if (
+        /^_{3,}|^-{3,}/.test(t) ||
+        this.asSectionHeader(row) ||
+        this.isTitleLine(row)
+      ) {
         return j - 1;
       }
       if (/^(nota|notas|material|metodo|m[eé]todo|estelaudo|por\b)/.test(t)) {
@@ -734,7 +965,11 @@ export class HeuristicExtractor implements PdfExtractor {
     if (row.tokens.some((tok) => isNumericToken(tok.text))) return false;
     const t = stripAccents(row.text).toLowerCase();
     if (NON_ITEM_LINE.test(t)) return false;
-    if (/^(resultado|valor|material|metodo|data|coleta|obs|serie|hora|nome|sexo|impress)/.test(t)) {
+    if (
+      /^(resultado|valor|material|metodo|data|coleta|obs|serie|hora|nome|sexo|impress)/.test(
+        t,
+      )
+    ) {
       return false;
     }
     return /[a-z]/.test(t);
@@ -768,7 +1003,6 @@ export class HeuristicExtractor implements PdfExtractor {
     }
 
     const refLines = this.collectReferenceLines(rows, index);
-    const refText = this.pickBestReferenceLine(refLines, resolvedAnalyte);
 
     const itemKey = slugify(resolvedAnalyte);
     const panelKey = inferPanelKey(resolvedAnalyte, examType);
@@ -777,7 +1011,15 @@ export class HeuristicExtractor implements PdfExtractor {
 
     if (first.value !== null) {
       let unit = first.unit;
-      if (!unit && parts[1] && looksLikeUnit(parts[1])) unit = parts[1];
+      let referenceStart = 1;
+      if (!unit && parts[1] && looksLikeUnit(parts[1])) {
+        unit = parts[1];
+        referenceStart = 2;
+      }
+      const inlineReference = parts.slice(referenceStart).join(' ');
+      const refText =
+        inlineReference ||
+        this.pickBestReferenceLine(refLines, resolvedAnalyte);
       return {
         itemKey,
         itemName: resolvedAnalyte,
@@ -794,7 +1036,11 @@ export class HeuristicExtractor implements PdfExtractor {
       itemKey,
       itemName: resolvedAnalyte,
       panelKey,
-      reference: parseReference(refText, 'categorical', valueBody),
+      reference: parseReference(
+        this.pickBestReferenceLine(refLines, resolvedAnalyte),
+        'categorical',
+        valueBody,
+      ),
       valueType: 'categorical',
       valueText: valueBody,
     };
@@ -826,8 +1072,17 @@ export class HeuristicExtractor implements PdfExtractor {
 
   private collectReferenceLines(rows: Row[], index: number): string[] {
     const lines: string[] = [];
-    const refHeader = /\b(?:valores?\s+de\s+refer[eê]ncias?|valor\s+de\s+refer[eê]ncia|valores?\s+referenciais)\b/i;
+    const refHeader =
+      /\b(?:valores?\s+de\s+refer[eê]ncias?|valor\s+de\s+refer[eê]ncia|valores?\s+referenciais)\b/i;
+    // Sao Marcos commonly prints the reference header immediately before the
+    // result and the actual ranges immediately after it.
     let started = false;
+    for (let j = Math.max(0, index - 3); j < index; j++) {
+      if (refHeader.test(rows[j].text)) {
+        started = true;
+        break;
+      }
+    }
 
     for (let j = index + 1; j < Math.min(index + 25, rows.length); j++) {
       const raw = rows[j].text.trim();
@@ -883,7 +1138,11 @@ export class HeuristicExtractor implements PdfExtractor {
       for (const token of itemTokens) {
         if (n.includes(token)) points += 2;
       }
-      if (/(adult|homens?|mulheres?|geral|populacao geral|com ou sem jejum)/.test(n)) {
+      if (
+        /(adult|homens?|mulheres?|geral|populacao geral|com ou sem jejum)/.test(
+          n,
+        )
+      ) {
         points += 1;
       }
       return points;
@@ -915,7 +1174,9 @@ export class HeuristicExtractor implements PdfExtractor {
       end = j;
 
       const body = raw.replace(/^\s*resultado\s*:?\s*/i, '');
-      const v = body.match(/^(direta|indireta|total)\s*:?\s*([\d.,]+)\s*(\S+)?/i);
+      const v = body.match(
+        /^(direta|indireta|total)\s*:?\s*([\d.,]+)\s*(\S+)?/i,
+      );
       if (v) {
         vals[v[1].toLowerCase()] = {
           value: parseBrazilianNumber(v[2]),
@@ -941,7 +1202,9 @@ export class HeuristicExtractor implements PdfExtractor {
           itemName: names[sub],
           panelKey: 'funcao_hepatica',
           unit: val.unit,
-          reference: refs[sub] ? parseNumericReference(refs[sub]) : { type: 'range' },
+          reference: refs[sub]
+            ? parseNumericReference(refs[sub])
+            : { type: 'range' },
           valueType: 'numeric',
           valueNumeric: val.value,
         });
@@ -976,9 +1239,11 @@ export class HeuristicExtractor implements PdfExtractor {
       ranges.length > 0
         ? {
             type: 'range' as const,
-            min: parseBrazilianNumber(ranges[ranges.length - 1][1]) ?? undefined,
+            min:
+              parseBrazilianNumber(ranges[ranges.length - 1][1]) ?? undefined,
             minInclusive: true,
-            max: parseBrazilianNumber(ranges[ranges.length - 1][2]) ?? undefined,
+            max:
+              parseBrazilianNumber(ranges[ranges.length - 1][2]) ?? undefined,
             maxInclusive: true,
           }
         : { type: 'range' as const };
@@ -1038,7 +1303,10 @@ export class HeuristicExtractor implements PdfExtractor {
     // If the unit wasn't glued to the value, take the next unit-like word.
     if (!unit) {
       const standalone = valueTokens.find(
-        (t) => !isNumericToken(t) && UNIT_LIKE.test(t) && splitValueUnit(t).value === null,
+        (t) =>
+          !isNumericToken(t) &&
+          UNIT_LIKE.test(t) &&
+          splitValueUnit(t).value === null,
       );
       if (standalone) unit = standalone;
     }
@@ -1111,7 +1379,10 @@ export class HeuristicExtractor implements PdfExtractor {
     const catMatch = row.text.match(CATEGORICAL_VOCAB);
     if (catMatch) {
       const idx = row.text.toLowerCase().indexOf(catMatch[0].toLowerCase());
-      const itemName = row.text.slice(0, idx).replace(/[-:\s]+$/, '').trim();
+      const itemName = row.text
+        .slice(0, idx)
+        .replace(/[-:\s]+$/, '')
+        .trim();
       const valueText = row.text.slice(idx).trim();
       if (!itemName) return null;
       return {
