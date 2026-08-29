@@ -50,9 +50,10 @@ type UploadState = {
 };
 
 type TrendMode = "absolute" | "normalized";
-type ReportScope = "mine" | "shared";
+type ReportScope = "mine" | "shared" | "json";
 
-export function ExamsDashboard() {
+export function ExamsDashboard({ staticJsonUrl }: { staticJsonUrl?: string } = {}) {
+  const isStaticJsonMode = Boolean(staticJsonUrl);
   const [reports, setReports] = useState<DashboardReport[]>([]);
   const [importError, setImportError] = useState("");
   const [importSuccess, setImportSuccess] = useState("");
@@ -62,14 +63,25 @@ export function ExamsDashboard() {
   const [isDeletingAllReports, setIsDeletingAllReports] = useState(false);
   const [strategy, setStrategy] = useState<Strategy>("heuristic");
   const [trendMode, setTrendMode] = useState<TrendMode>("absolute");
-  const [scope, setScope] = useState<ReportScope>("mine");
+  const [scope, setScope] = useState<ReportScope>(isStaticJsonMode ? "json" : "mine");
   const [selectedOwnerId, setSelectedOwnerId] = useState<string>("");
   const [isDragActive, setIsDragActive] = useState(false);
+  const [jsonReports, setJsonReports] = useState<DashboardReport[]>([]);
+  const [isStaticJsonLoading, setIsStaticJsonLoading] = useState(isStaticJsonMode);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
+    if (staticJsonUrl) {
+      void importJsonFromUrl(staticJsonUrl, "Dados dos exames").finally(() => setIsStaticJsonLoading(false));
+      return;
+    }
+
+    if (scope === "json") {
+      return;
+    }
+
     void loadReports(scope);
-  }, [scope]);
+  }, [scope, staticJsonUrl]);
 
   function setImportFeedback(message: string, isError = false) {
     if (isError) {
@@ -82,7 +94,7 @@ export function ExamsDashboard() {
     setImportError("");
   }
 
-  async function loadReports(targetScope: ReportScope) {
+  async function loadReports(targetScope: Exclude<ReportScope, "json">) {
     setIsRefreshing(true);
     try {
       const endpoint = targetScope === "mine" ? "/reports" : "/reports/shared";
@@ -97,6 +109,42 @@ export function ExamsDashboard() {
       setImportFeedback(message, true);
     } finally {
       setIsRefreshing(false);
+    }
+  }
+
+  function refreshRemoteReports() {
+    if (scope !== "json") {
+      void loadReports(scope);
+    }
+  }
+
+  function applyJsonReports(parsed: DashboardReport[], sourceLabel: string) {
+    setJsonReports(parsed);
+    setScope("json");
+    setImportFeedback(`${sourceLabel}: ${parsed.length} relatorios carregados.`);
+  }
+
+  async function importJsonFile(file: File) {
+    try {
+      const input = JSON.parse(await file.text()) as unknown;
+      applyJsonReports(parseImportedReports(input), file.name);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Nao foi possivel ler o arquivo JSON.";
+      setImportFeedback(message, true);
+    }
+  }
+
+  async function importJsonFromUrl(url: string, sourceLabel: string) {
+    try {
+      const response = await fetch(url, { cache: "no-store" });
+      if (!response.ok) {
+        throw new Error(`Arquivo ${url} nao encontrado.`);
+      }
+
+      applyJsonReports(parseImportedReports((await response.json()) as unknown), sourceLabel);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : `Nao foi possivel carregar ${url}.`;
+      setImportFeedback(message, true);
     }
   }
 
@@ -250,12 +298,16 @@ export function ExamsDashboard() {
   }, [scope, selectedOwnerId, sharedOwnerGroups]);
 
   const activeReports = useMemo(() => {
+    if (scope === "json") {
+      return jsonReports;
+    }
+
     if (scope === "shared") {
       return activeSharedGroup?.reports ?? [];
     }
 
     return reports;
-  }, [activeSharedGroup, reports, scope]);
+  }, [activeSharedGroup, jsonReports, reports, scope]);
 
   const groupedExams = useMemo<GroupedExam[]>(() => groupReportsByExamType(activeReports), [activeReports]);
 
@@ -447,7 +499,7 @@ export function ExamsDashboard() {
             </label>
             <button
               type="button"
-              onClick={() => void loadReports(scope)}
+              onClick={() => void loadReports("mine")}
               className="rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:border-slate-400"
             >
               Recarregar
@@ -501,6 +553,56 @@ export function ExamsDashboard() {
         {importSuccess ? <p className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{importSuccess}</p> : null}
       </section>
   );
+
+  const jsonImportSection = scope === "json" && !isStaticJsonMode ? (
+    <section className="rounded-2xl border border-white/40 bg-white/85 p-5 shadow-xl shadow-slate-300/20 backdrop-blur-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">Entrada de dados</p>
+          <h2 className="mt-1 text-lg font-semibold text-slate-900">Montar graficos a partir de JSON</h2>
+          <p className="text-sm text-slate-500">
+            O arquivo e validado e usado somente neste navegador. Ele nao e enviado nem salvo na sua conta.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <label className="cursor-pointer rounded-full border border-teal-500 bg-teal-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-teal-700">
+            Selecionar JSON
+            <input
+              type="file"
+              accept="application/json,.json"
+              className="hidden"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) void importJsonFile(file);
+                event.target.value = "";
+              }}
+            />
+          </label>
+          <button
+            type="button"
+            onClick={() => void importJsonFromUrl("/exams.json", "exams.json existente")}
+            className="rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:border-slate-400"
+          >
+            Carregar exams.json existente
+          </button>
+        </div>
+      </div>
+      <div className="mt-4 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-4 text-sm text-slate-600">
+        Precisa de um modelo?{" "}
+        <a href="/example-exams.json" download className="font-semibold text-teal-700 underline">
+          Baixar example-exams.json
+        </a>
+        . O formato aceita um array de relatorios ou um objeto com o campo <code className="font-semibold">reports</code>.
+      </div>
+      {jsonReports.length ? (
+        <p className="mt-3 text-xs font-medium text-slate-500">
+          Visualizando {jsonReports.length} relatorio(s) importado(s) neste navegador.
+        </p>
+      ) : null}
+      {importError ? <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{importError}</p> : null}
+      {importSuccess ? <p className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{importSuccess}</p> : null}
+    </section>
+  ) : null;
 
   const sharedOwnerSection = scope === "shared" ? (
     <section className="rounded-2xl border border-white/40 bg-white/85 p-5 shadow-xl shadow-slate-300/20 backdrop-blur-sm">
@@ -562,6 +664,16 @@ export function ExamsDashboard() {
   ) : null;
 
   if (!selectedExamGroup) {
+    if (isStaticJsonMode) {
+      return (
+        <div className="rounded-2xl border border-slate-200 bg-white/85 p-8 text-slate-600 shadow-xl shadow-slate-300/20">
+          {isStaticJsonLoading
+            ? "Carregando exames..."
+            : importError || "Nenhum exame encontrado no arquivo JSON."}
+        </div>
+      );
+    }
+
     return (
       <div className="space-y-6">
         <section className="rounded-2xl border border-white/40 bg-white/85 p-5 shadow-xl shadow-slate-300/20 backdrop-blur-sm">
@@ -591,20 +703,34 @@ export function ExamsDashboard() {
               >
                 Compartilhados comigo
               </button>
+              <button
+                type="button"
+                onClick={() => setScope("json")}
+                className={clsx(
+                  "rounded-full border px-4 py-2 text-sm font-medium transition",
+                  scope === "json"
+                    ? "border-teal-500 bg-teal-600 text-white"
+                    : "border-slate-200 bg-white text-slate-700 hover:border-teal-200 hover:text-teal-700",
+                )}
+              >
+                Importar JSON
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => void loadReports(scope)}
-              disabled={isUploading || isRefreshing}
-              className={clsx(
-                "inline-flex items-center rounded-full px-4 py-2 text-sm font-semibold shadow-sm transition",
-                isUploading || isRefreshing
-                  ? "cursor-not-allowed bg-slate-300 text-slate-100"
-                  : "bg-slate-900 text-white hover:bg-slate-800",
-              )}
-            >
-              {isRefreshing ? "Atualizando..." : "Atualizar dados"}
-            </button>
+            {scope !== "json" ? (
+              <button
+                type="button"
+                onClick={refreshRemoteReports}
+                disabled={isUploading || isRefreshing}
+                className={clsx(
+                  "inline-flex items-center rounded-full px-4 py-2 text-sm font-semibold shadow-sm transition",
+                  isUploading || isRefreshing
+                    ? "cursor-not-allowed bg-slate-300 text-slate-100"
+                    : "bg-slate-900 text-white hover:bg-slate-800",
+                )}
+              >
+                {isRefreshing ? "Atualizando..." : "Atualizar dados"}
+              </button>
+            ) : null}
           </div>
           {scope === "shared" && ownerSummary ? (
             <p className="mt-2 text-xs text-slate-500">Origem dos dados: {ownerSummary}</p>
@@ -612,10 +738,13 @@ export function ExamsDashboard() {
         </section>
         {sharedOwnerSection}
         {scope === "mine" ? uploadSection : null}
+        {jsonImportSection}
         <div className="rounded-2xl border border-slate-200 bg-white p-8 text-slate-600">
           {scope === "mine"
             ? "Nenhum exame ainda. Envie um PDF de laboratorio para comecar."
-            : shouldChooseSharedOwner
+            : scope === "json"
+              ? "Nenhum JSON carregado. Selecione um arquivo ou use o exams.json existente para montar os graficos."
+              : shouldChooseSharedOwner
               ? "Selecione uma pessoa para visualizar os exames compartilhados."
               : "Nenhum exame compartilhado encontrado para sua conta."}
         </div>
@@ -625,7 +754,8 @@ export function ExamsDashboard() {
 
   return (
     <div className="space-y-6">
-      <section className="rounded-2xl border border-white/40 bg-white/85 p-5 shadow-xl shadow-slate-300/20 backdrop-blur-sm">
+      {!isStaticJsonMode ? (
+        <section className="rounded-2xl border border-white/40 bg-white/85 p-5 shadow-xl shadow-slate-300/20 backdrop-blur-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -652,20 +782,34 @@ export function ExamsDashboard() {
             >
               Compartilhados comigo
             </button>
+            <button
+              type="button"
+              onClick={() => setScope("json")}
+              className={clsx(
+                "rounded-full border px-4 py-2 text-sm font-medium transition",
+                scope === "json"
+                  ? "border-teal-500 bg-teal-600 text-white"
+                  : "border-slate-200 bg-white text-slate-700 hover:border-teal-200 hover:text-teal-700",
+              )}
+            >
+              Importar JSON
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => void loadReports(scope)}
-            disabled={isUploading || isRefreshing}
-            className={clsx(
-              "inline-flex items-center rounded-full px-4 py-2 text-sm font-semibold shadow-sm transition",
-              isUploading || isRefreshing
-                ? "cursor-not-allowed bg-slate-300 text-slate-100"
-                : "bg-slate-900 text-white hover:bg-slate-800",
-            )}
-          >
-            {isRefreshing ? "Atualizando..." : "Atualizar dados"}
-          </button>
+          {scope !== "json" ? (
+            <button
+              type="button"
+              onClick={refreshRemoteReports}
+              disabled={isUploading || isRefreshing}
+              className={clsx(
+                "inline-flex items-center rounded-full px-4 py-2 text-sm font-semibold shadow-sm transition",
+                isUploading || isRefreshing
+                  ? "cursor-not-allowed bg-slate-300 text-slate-100"
+                  : "bg-slate-900 text-white hover:bg-slate-800",
+              )}
+            >
+              {isRefreshing ? "Atualizando..." : "Atualizar dados"}
+            </button>
+          ) : null}
         </div>
         {scope === "shared" ? (
           <p className="mt-2 text-xs text-slate-500">
@@ -673,14 +817,18 @@ export function ExamsDashboard() {
             {selectedOwnerLabel ? ` Pessoa selecionada: ${selectedOwnerLabel}.` : " Escolha uma pessoa para iniciar."}
           </p>
         ) : null}
-      </section>
+        </section>
+      ) : null}
 
       {sharedOwnerSection}
 
       {scope === "mine" ? uploadSection : null}
+      {jsonImportSection}
 
       <div className="rounded-2xl border border-white/40 bg-white/85 p-5 shadow-xl shadow-slate-300/20 backdrop-blur-sm">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">Exames escaneados</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
+          {isStaticJsonMode ? "Exames carregados" : "Exames escaneados"}
+        </p>
         {scope === "shared" && selectedOwnerLabel ? (
           <p className="mt-1 text-sm text-slate-500">
             Tipos disponiveis para {selectedOwnerLabel}

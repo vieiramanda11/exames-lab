@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { auth0 } from "./lib/auth0";
 
 const AUTH_ROUTES = /^\/auth\//;
-const PUBLIC_ROUTES = /^\/(auth\/|landing)/;
+const PUBLIC_ROUTES = /^\/(auth\/|landing(?:\/|$)|exames-thais(?:\/|$)|exams\.json$)/;
 
 export async function proxy(req: NextRequest) {
   // The Auth0 SDK owns /auth/login, /auth/callback, /auth/logout, /auth/credentials.

@@ -1,5 +1,314 @@
 [
   {
+    "id": "sm-2026-08-28-hemograma",
+    "examType": "hemograma",
+    "collectedAt": "2026-08-28",
+    "reportedAt": "2026-08-28",
+    "labName": "Sao Marcos",
+    "items": [
+      {
+        "itemKey": "eritrocitos",
+        "itemName": "Eritrocitos",
+        "panelKey": "serie_vermelha",
+        "valueType": "numeric",
+        "valueNumeric": 4.09,
+        "unit": "10^6/uL",
+        "reference": {
+          "type": "range",
+          "min": 3.8,
+          "max": 4.8,
+          "minInclusive": true,
+          "maxInclusive": true
+        }
+      },
+      {
+        "itemKey": "hemoglobina",
+        "itemName": "Hemoglobina",
+        "panelKey": "serie_vermelha",
+        "valueType": "numeric",
+        "valueNumeric": 12.1,
+        "unit": "g/dL",
+        "reference": {
+          "type": "range",
+          "min": 12,
+          "max": 15,
+          "minInclusive": true,
+          "maxInclusive": true
+        }
+      },
+      {
+        "itemKey": "hematocrito",
+        "itemName": "Hematocrito",
+        "panelKey": "serie_vermelha",
+        "valueType": "numeric",
+        "valueNumeric": 37.2,
+        "unit": "%",
+        "reference": {
+          "type": "range",
+          "min": 36,
+          "max": 46,
+          "minInclusive": true,
+          "maxInclusive": true
+        }
+      },
+      {
+        "itemKey": "vcm",
+        "itemName": "VCM",
+        "panelKey": "serie_vermelha",
+        "valueType": "numeric",
+        "valueNumeric": 91,
+        "unit": "fL",
+        "reference": {
+          "type": "range",
+          "min": 83,
+          "max": 101,
+          "minInclusive": true,
+          "maxInclusive": true
+        }
+      },
+      {
+        "itemKey": "hcm",
+        "itemName": "HCM",
+        "panelKey": "serie_vermelha",
+        "valueType": "numeric",
+        "valueNumeric": 29.5,
+        "unit": "pg",
+        "reference": {
+          "type": "range",
+          "min": 27,
+          "max": 32,
+          "minInclusive": true,
+          "maxInclusive": true
+        }
+      },
+      {
+        "itemKey": "chcm",
+        "itemName": "CHCM",
+        "panelKey": "serie_vermelha",
+        "valueType": "numeric",
+        "valueNumeric": 32.5,
+        "unit": "g/dL",
+        "reference": {
+          "type": "range",
+          "min": 31,
+          "max": 35,
+          "minInclusive": true,
+          "maxInclusive": true
+        }
+      },
+      {
+        "itemKey": "rdw",
+        "itemName": "RDW",
+        "panelKey": "serie_vermelha",
+        "valueType": "numeric",
+        "valueNumeric": 11.5,
+        "unit": "%",
+        "reference": {
+          "type": "range",
+          "min": 11.6,
+          "max": 14,
+          "minInclusive": true,
+          "maxInclusive": true
+        }
+      },
+      {
+        "itemKey": "leucocitos",
+        "itemName": "Leucocitos",
+        "panelKey": "serie_branca",
+        "valueType": "numeric",
+        "valueNumeric": 4230,
+        "unit": "/uL",
+        "reference": {
+          "type": "range",
+          "min": 4000,
+          "max": 10000,
+          "minInclusive": true,
+          "maxInclusive": true
+        }
+      },
+      {
+        "itemKey": "neutrofilos_pct",
+        "itemName": "Neutrofilos (%)",
+        "panelKey": "serie_branca",
+        "valueType": "numeric",
+        "valueNumeric": 47,
+        "unit": "%",
+        "reference": {
+          "type": "range",
+          "min": 40,
+          "max": 80,
+          "minInclusive": true,
+          "maxInclusive": true
+        }
+      },
+      {
+        "itemKey": "neutrofilos_abs",
+        "itemName": "Neutrofilos (/uL)",
+        "panelKey": "serie_branca",
+        "valueType": "numeric",
+        "valueNumeric": 1988,
+        "unit": "/uL",
+        "reference": {
+          "type": "range",
+          "min": 1800,
+          "max": 7800,
+          "minInclusive": true,
+          "maxInclusive": true
+        }
+      },
+      {
+        "itemKey": "eosinofilos_pct",
+        "itemName": "Eosinofilos (%)",
+        "panelKey": "serie_branca",
+        "valueType": "numeric",
+        "valueNumeric": 8.4,
+        "unit": "%",
+        "reference": {
+          "type": "range",
+          "min": 1,
+          "max": 6,
+          "minInclusive": true,
+          "maxInclusive": true
+        }
+      },
+      {
+        "itemKey": "eosinofilos_abs",
+        "itemName": "Eosinofilos (/uL)",
+        "panelKey": "serie_branca",
+        "valueType": "numeric",
+        "valueNumeric": 355,
+        "unit": "/uL",
+        "reference": {
+          "type": "range",
+          "min": 20,
+          "max": 500,
+          "minInclusive": true,
+          "maxInclusive": true
+        }
+      },
+      {
+        "itemKey": "basofilos_pct",
+        "itemName": "Basofilos (%)",
+        "panelKey": "serie_branca",
+        "valueType": "numeric",
+        "valueNumeric": 1,
+        "unit": "%",
+        "reference": {
+          "type": "range",
+          "min": 0,
+          "max": 2,
+          "minInclusive": true,
+          "maxInclusive": true
+        }
+      },
+      {
+        "itemKey": "basofilos_abs",
+        "itemName": "Basofilos (/uL)",
+        "panelKey": "serie_branca",
+        "valueType": "numeric",
+        "valueNumeric": 42,
+        "unit": "/uL",
+        "reference": {
+          "type": "range",
+          "min": 20,
+          "max": 100,
+          "minInclusive": true,
+          "maxInclusive": true
+        }
+      },
+      {
+        "itemKey": "linfocitos_pct",
+        "itemName": "Linfocitos (%)",
+        "panelKey": "serie_branca",
+        "valueType": "numeric",
+        "valueNumeric": 36.1,
+        "unit": "%",
+        "reference": {
+          "type": "range",
+          "min": 20,
+          "max": 40,
+          "minInclusive": true,
+          "maxInclusive": true
+        }
+      },
+      {
+        "itemKey": "linfocitos_abs",
+        "itemName": "Linfocitos (/uL)",
+        "panelKey": "serie_branca",
+        "valueType": "numeric",
+        "valueNumeric": 1527,
+        "unit": "/uL",
+        "reference": {
+          "type": "range",
+          "min": 1000,
+          "max": 3000,
+          "minInclusive": true,
+          "maxInclusive": true
+        }
+      },
+      {
+        "itemKey": "monocitos_pct",
+        "itemName": "Monocitos (%)",
+        "panelKey": "serie_branca",
+        "valueType": "numeric",
+        "valueNumeric": 7.5,
+        "unit": "%",
+        "reference": {
+          "type": "range",
+          "min": 2,
+          "max": 10,
+          "minInclusive": true,
+          "maxInclusive": true
+        }
+      },
+      {
+        "itemKey": "monocitos_abs",
+        "itemName": "Monocitos (/uL)",
+        "panelKey": "serie_branca",
+        "valueType": "numeric",
+        "valueNumeric": 317,
+        "unit": "/uL",
+        "reference": {
+          "type": "range",
+          "min": 200,
+          "max": 1000,
+          "minInclusive": true,
+          "maxInclusive": true
+        }
+      },
+      {
+        "itemKey": "plaquetas",
+        "itemName": "Plaquetas",
+        "panelKey": "plaquetas",
+        "valueType": "numeric",
+        "valueNumeric": 236000,
+        "unit": "/uL",
+        "reference": {
+          "type": "range",
+          "min": 150000,
+          "max": 450000,
+          "minInclusive": true,
+          "maxInclusive": true
+        }
+      },
+      {
+        "itemKey": "vpm",
+        "itemName": "VPM",
+        "panelKey": "plaquetas",
+        "valueType": "numeric",
+        "valueNumeric": 10.3,
+        "unit": "fL",
+        "reference": {
+          "type": "range",
+          "min": 8.3,
+          "max": 12.5,
+          "minInclusive": true,
+          "maxInclusive": true
+        }
+      }
+    ]
+  },
+  {
     "id": "sm-2026-06-13-hemograma",
     "examType": "hemograma",
     "collectedAt": "2026-06-13",

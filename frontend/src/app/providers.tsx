@@ -1,6 +1,7 @@
 "use client";
 
 import { Auth0Provider, useUser } from "@auth0/nextjs-auth0/client";
+import { usePathname } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
 import { apiFetch, type CurrentUser, type UserRole } from "@/lib/api";
 import { CurrentUserContext } from "@/lib/current-user";
@@ -135,6 +136,12 @@ function OnboardingScreen({ onDone }: { onDone: (user: CurrentUser) => void }) {
 }
 
 export function Providers({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+
+  if (pathname === "/exames-thais") {
+    return children;
+  }
+
   return (
     <Auth0Provider>
       <OnboardingGate>{children}</OnboardingGate>
