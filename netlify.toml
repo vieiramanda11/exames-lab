@@ -3,6 +3,9 @@
   command = "pnpm build"
   publish = ".next"
 
+[build.environment]
+  NEXT_PUBLIC_THAIS_ONLY = "true"
+
 [[plugins]]
   package = "@netlify/plugin-nextjs"
 

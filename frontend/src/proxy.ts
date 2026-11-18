@@ -2,9 +2,18 @@ import { NextResponse, type NextRequest } from "next/server";
 import { auth0 } from "./lib/auth0";
 
 const AUTH_ROUTES = /^\/auth\//;
-const PUBLIC_ROUTES = /^\/(auth\/|landing(?:\/|$)|exames-thais(?:\/|$)|exams\.json$)/;
+const THAIS_STATIC_ROUTES = /^\/(?:exames-thais(?:\/|$)|exams\.json$|manifest\.webmanifest$|sw\.js$)/;
+const PUBLIC_ROUTES = /^\/(?:auth\/|landing(?:\/|$)|exames-thais(?:\/|$)|exams\.json$|manifest\.webmanifest$|sw\.js$)/;
 
 export async function proxy(req: NextRequest) {
+  if (process.env.NEXT_PUBLIC_THAIS_ONLY === "true") {
+    if (THAIS_STATIC_ROUTES.test(req.nextUrl.pathname)) {
+      return NextResponse.next();
+    }
+
+    return NextResponse.redirect(new URL("/exames-thais", req.nextUrl.origin));
+  }
+
   // The Auth0 SDK owns /auth/login, /auth/callback, /auth/logout, /auth/credentials.
   if (AUTH_ROUTES.test(req.nextUrl.pathname)) {
     return await auth0.middleware(req);
