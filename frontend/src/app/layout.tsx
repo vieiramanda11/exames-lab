@@ -18,6 +18,7 @@ const ibmPlexMono = IBM_Plex_Mono({
 export const metadata: Metadata = {
   title: "Painel de Exames de Sangue",
   description: "Comparativo de resultados de exames de sangue por data.",
+  manifest: "/manifest.webmanifest",
 };
 
 export default function RootLayout({

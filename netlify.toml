@@ -1,0 +1,11 @@
+[build]
+  base = "frontend"
+  command = "pnpm build"
+  publish = ".next"
+
+[[redirects]]
+  from = "/"
+  to = "/exames-thais"
+  status = 302
+  force = true
+
