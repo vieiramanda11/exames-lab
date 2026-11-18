@@ -42,19 +42,19 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: Auth0Payload): Promise<User> {
-    try {
-      return await this.prisma.user.upsert({
-        where: { auth0Id: payload.sub },
-        update: {},
-        create: {
-          auth0Id: payload.sub,
-          email: payload.email ?? '',
-          name: payload.name ?? payload.email ?? 'Sem nome',
-          image: payload.picture ?? null,
-        },
-      });
-    } catch {
-      throw new UnauthorizedException('Invalid token');
+    if (!payload.sub) {
+      throw new UnauthorizedException('Invalid token subject');
     }
+
+    return this.prisma.user.upsert({
+      where: { auth0Id: payload.sub },
+      update: {},
+      create: {
+        auth0Id: payload.sub,
+        email: payload.email ?? '',
+        name: payload.name ?? payload.email ?? 'Sem nome',
+        image: payload.picture ?? null,
+      },
+    });
   }
 }

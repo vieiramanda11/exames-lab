@@ -1,6 +1,7 @@
 import { getAccessToken } from "@auth0/nextjs-auth0/client";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api/v1";
+const AUTH0_AUDIENCE = process.env.NEXT_PUBLIC_AUTH0_AUDIENCE;
 
 export type UserRole = "patient" | "doctor";
 
@@ -78,7 +79,9 @@ export async function apiFetch<T = unknown>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
-  const token = await getAccessToken();
+  const token = await getAccessToken(
+    AUTH0_AUDIENCE ? { audience: AUTH0_AUDIENCE } : undefined,
+  );
 
   // With FormData the browser must set Content-Type itself (multipart boundary).
   const isFormData = options.body instanceof FormData;

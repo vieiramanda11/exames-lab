@@ -15,6 +15,10 @@ export function evaluateItem(item: ExamItemInput): Evaluation {
     const hasMin = typeof ref.min === "number";
     const hasMax = typeof ref.max === "number";
 
+    if (!hasMin && !hasMax) {
+      return { status: "inconclusive", isOutOfRange: false };
+    }
+
     const isLow = hasMin
       ? ref.minInclusive === false
         ? item.valueNumeric <= (ref.min as number)
@@ -40,6 +44,10 @@ export function evaluateItem(item: ExamItemInput): Evaluation {
 
   const ref = item.reference;
   if (ref.type !== "categorical") {
+    return { status: "inconclusive", isOutOfRange: false };
+  }
+
+  if (ref.expectedValues.length === 0) {
     return { status: "inconclusive", isOutOfRange: false };
   }
 

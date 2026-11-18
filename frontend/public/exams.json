@@ -1,5 +1,367 @@
 [
   {
+    "id": "sm-2026-11-13-hemograma",
+    "examType": "hemograma",
+    "collectedAt": "2026-11-13",
+    "labName": "Sao Marcos",
+    "items": [
+      {
+        "itemKey": "eritrocitos",
+        "itemName": "Eritrocitos",
+        "panelKey": "serie_vermelha",
+        "valueType": "numeric",
+        "valueNumeric": 4.25,
+        "unit": "10^6/uL",
+        "reference": { "type": "range", "min": 3.8, "max": 4.8, "minInclusive": true, "maxInclusive": true }
+      },
+      {
+        "itemKey": "hemoglobina",
+        "itemName": "Hemoglobina",
+        "panelKey": "serie_vermelha",
+        "valueType": "numeric",
+        "valueNumeric": 12.6,
+        "unit": "g/dL",
+        "reference": { "type": "range", "min": 12, "max": 15, "minInclusive": true, "maxInclusive": true }
+      },
+      {
+        "itemKey": "hematocrito",
+        "itemName": "Hematocrito",
+        "panelKey": "serie_vermelha",
+        "valueType": "numeric",
+        "valueNumeric": 38.3,
+        "unit": "%",
+        "reference": { "type": "range", "min": 36, "max": 46, "minInclusive": true, "maxInclusive": true }
+      },
+      {
+        "itemKey": "vcm",
+        "itemName": "VCM",
+        "panelKey": "serie_vermelha",
+        "valueType": "numeric",
+        "valueNumeric": 90.2,
+        "unit": "fL",
+        "reference": { "type": "range", "min": 83, "max": 101, "minInclusive": true, "maxInclusive": true }
+      },
+      {
+        "itemKey": "hcm",
+        "itemName": "HCM",
+        "panelKey": "serie_vermelha",
+        "valueType": "numeric",
+        "valueNumeric": 29.7,
+        "unit": "pg",
+        "reference": { "type": "range", "min": 27, "max": 32, "minInclusive": true, "maxInclusive": true }
+      },
+      {
+        "itemKey": "chcm",
+        "itemName": "CHCM",
+        "panelKey": "serie_vermelha",
+        "valueType": "numeric",
+        "valueNumeric": 32.9,
+        "unit": "g/dL",
+        "reference": { "type": "range", "min": 31, "max": 35, "minInclusive": true, "maxInclusive": true }
+      },
+      {
+        "itemKey": "rdw",
+        "itemName": "RDW",
+        "panelKey": "serie_vermelha",
+        "valueType": "numeric",
+        "valueNumeric": 11.6,
+        "unit": "%",
+        "reference": { "type": "range", "min": 11.6, "max": 14, "minInclusive": true, "maxInclusive": true }
+      },
+      {
+        "itemKey": "leucocitos",
+        "itemName": "Leucocitos",
+        "panelKey": "serie_branca",
+        "valueType": "numeric",
+        "valueNumeric": 3540,
+        "unit": "/uL",
+        "reference": { "type": "range", "min": 4000, "max": 10000, "minInclusive": true, "maxInclusive": true }
+      },
+      {
+        "itemKey": "neutrofilos_pct",
+        "itemName": "Neutrofilos (%)",
+        "panelKey": "serie_branca",
+        "valueType": "numeric",
+        "valueNumeric": 48.4,
+        "unit": "%",
+        "reference": { "type": "range", "min": 40, "max": 80, "minInclusive": true, "maxInclusive": true }
+      },
+      {
+        "itemKey": "neutrofilos_abs",
+        "itemName": "Neutrofilos (/uL)",
+        "panelKey": "serie_branca",
+        "valueType": "numeric",
+        "valueNumeric": 1713,
+        "unit": "/uL",
+        "reference": { "type": "range", "min": 1800, "max": 7800, "minInclusive": true, "maxInclusive": true }
+      },
+      {
+        "itemKey": "eosinofilos_pct",
+        "itemName": "Eosinofilos (%)",
+        "panelKey": "serie_branca",
+        "valueType": "numeric",
+        "valueNumeric": 7.4,
+        "unit": "%",
+        "reference": { "type": "range", "min": 1, "max": 6, "minInclusive": true, "maxInclusive": true }
+      },
+      {
+        "itemKey": "eosinofilos_abs",
+        "itemName": "Eosinofilos (/uL)",
+        "panelKey": "serie_branca",
+        "valueType": "numeric",
+        "valueNumeric": 262,
+        "unit": "/uL",
+        "reference": { "type": "range", "min": 20, "max": 500, "minInclusive": true, "maxInclusive": true }
+      },
+      {
+        "itemKey": "basofilos_pct",
+        "itemName": "Basofilos (%)",
+        "panelKey": "serie_branca",
+        "valueType": "numeric",
+        "valueNumeric": 1.1,
+        "unit": "%",
+        "reference": { "type": "range", "min": 0, "max": 2, "minInclusive": true, "maxInclusive": true }
+      },
+      {
+        "itemKey": "basofilos_abs",
+        "itemName": "Basofilos (/uL)",
+        "panelKey": "serie_branca",
+        "valueType": "numeric",
+        "valueNumeric": 39,
+        "unit": "/uL",
+        "reference": { "type": "range", "min": 20, "max": 100, "minInclusive": true, "maxInclusive": true }
+      },
+      {
+        "itemKey": "linfocitos_pct",
+        "itemName": "Linfocitos (%)",
+        "panelKey": "serie_branca",
+        "valueType": "numeric",
+        "valueNumeric": 38,
+        "unit": "%",
+        "reference": { "type": "range", "min": 20, "max": 40, "minInclusive": true, "maxInclusive": true }
+      },
+      {
+        "itemKey": "linfocitos_abs",
+        "itemName": "Linfocitos (/uL)",
+        "panelKey": "serie_branca",
+        "valueType": "numeric",
+        "valueNumeric": 1345,
+        "unit": "/uL",
+        "reference": { "type": "range", "min": 1000, "max": 3000, "minInclusive": true, "maxInclusive": true }
+      },
+      {
+        "itemKey": "monocitos_pct",
+        "itemName": "Monocitos (%)",
+        "panelKey": "serie_branca",
+        "valueType": "numeric",
+        "valueNumeric": 5.1,
+        "unit": "%",
+        "reference": { "type": "range", "min": 2, "max": 10, "minInclusive": true, "maxInclusive": true }
+      },
+      {
+        "itemKey": "monocitos_abs",
+        "itemName": "Monocitos (/uL)",
+        "panelKey": "serie_branca",
+        "valueType": "numeric",
+        "valueNumeric": 181,
+        "unit": "/uL",
+        "reference": { "type": "range", "min": 200, "max": 1000, "minInclusive": true, "maxInclusive": true }
+      },
+      {
+        "itemKey": "plaquetas",
+        "itemName": "Plaquetas",
+        "panelKey": "plaquetas",
+        "valueType": "numeric",
+        "valueNumeric": 231000,
+        "unit": "/uL",
+        "reference": { "type": "range", "min": 150000, "max": 450000, "minInclusive": true, "maxInclusive": true }
+      },
+      {
+        "itemKey": "vpm",
+        "itemName": "VPM",
+        "panelKey": "plaquetas",
+        "valueType": "numeric",
+        "valueNumeric": 10.4,
+        "unit": "fL",
+        "reference": { "type": "range", "min": 8.3, "max": 12.5, "minInclusive": true, "maxInclusive": true }
+      }
+    ]
+  },
+  {
+    "id": "sm-2026-11-13-vitaminas",
+    "examType": "vitaminas",
+    "collectedAt": "2026-11-13",
+    "labName": "Sao Marcos",
+    "items": [
+      {
+        "itemKey": "vitamina_b12",
+        "itemName": "Vitamina B-12",
+        "panelKey": "vitaminas",
+        "valueType": "numeric",
+        "valueNumeric": 557,
+        "unit": "pg/mL",
+        "reference": { "type": "range", "min": 180, "max": 914, "minInclusive": true, "maxInclusive": true }
+      },
+      {
+        "itemKey": "vitamina_d_25_oh",
+        "itemName": "25-Hidroxivitamina D (Vitamina D)",
+        "panelKey": "vitaminas",
+        "valueType": "numeric",
+        "valueNumeric": 44,
+        "unit": "ng/mL",
+        "reference": { "type": "range", "min": 20, "minInclusive": false }
+      }
+    ]
+  },
+  {
+    "id": "sm-2026-11-13-funcao-renal",
+    "examType": "funcao_renal",
+    "collectedAt": "2026-11-13",
+    "labName": "Sao Marcos",
+    "items": [
+      {
+        "itemKey": "creatinina",
+        "itemName": "Creatinina",
+        "panelKey": "funcao_renal",
+        "valueType": "numeric",
+        "valueNumeric": 0.83,
+        "unit": "mg/dL",
+        "reference": { "type": "range", "min": 0.6, "max": 1.2, "minInclusive": true, "maxInclusive": true }
+      },
+      {
+        "itemKey": "egfr_ckd_epi_2021",
+        "itemName": "eGFR",
+        "panelKey": "funcao_renal",
+        "valueType": "categorical",
+        "valueText": "Superior a 90",
+        "unit": "mL/min/1,73m2",
+        "reference": { "type": "categorical", "expectedValues": ["Superior a 90"] }
+      }
+    ]
+  },
+  {
+    "id": "sm-2026-11-13-glicemia",
+    "examType": "glicemia",
+    "collectedAt": "2026-11-13",
+    "labName": "Sao Marcos",
+    "items": [
+      {
+        "itemKey": "hba1c",
+        "itemName": "Hemoglobina Glicada (HbA1c)",
+        "panelKey": "glicemia",
+        "valueType": "numeric",
+        "valueNumeric": 4.7,
+        "unit": "%",
+        "reference": { "type": "range", "max": 5.7, "maxInclusive": false }
+      },
+      {
+        "itemKey": "gme",
+        "itemName": "Glicose Media Estimada",
+        "panelKey": "glicemia",
+        "valueType": "numeric",
+        "valueNumeric": 89,
+        "unit": "mg/dL",
+        "reference": { "type": "range" }
+      }
+    ]
+  },
+  {
+    "id": "sm-2026-11-13-perfil-lipidico",
+    "examType": "perfil_lipidico",
+    "collectedAt": "2026-11-13",
+    "labName": "Sao Marcos",
+    "items": [
+      {
+        "itemKey": "colesterol_total",
+        "itemName": "Colesterol Total",
+        "panelKey": "perfil_lipidico",
+        "valueType": "numeric",
+        "valueNumeric": 214,
+        "unit": "mg/dL",
+        "reference": { "type": "range", "max": 190, "maxInclusive": false }
+      },
+      {
+        "itemKey": "ldl_colesterol",
+        "itemName": "LDL - Colesterol",
+        "panelKey": "perfil_lipidico",
+        "valueType": "numeric",
+        "valueNumeric": 124,
+        "unit": "mg/dL",
+        "reference": { "type": "range" }
+      },
+      {
+        "itemKey": "hdl_colesterol",
+        "itemName": "HDL - Colesterol",
+        "panelKey": "perfil_lipidico",
+        "valueType": "numeric",
+        "valueNumeric": 72,
+        "unit": "mg/dL",
+        "reference": { "type": "range", "min": 40, "minInclusive": false }
+      },
+      {
+        "itemKey": "vldl_colesterol",
+        "itemName": "VLDL - Colesterol",
+        "panelKey": "perfil_lipidico",
+        "valueType": "numeric",
+        "valueNumeric": 18,
+        "unit": "mg/dL",
+        "reference": { "type": "range" }
+      },
+      {
+        "itemKey": "triglicerides",
+        "itemName": "Triglicerides",
+        "panelKey": "perfil_lipidico",
+        "valueType": "numeric",
+        "valueNumeric": 83,
+        "unit": "mg/dL",
+        "reference": { "type": "range", "max": 150, "maxInclusive": false }
+      }
+    ]
+  },
+  {
+    "id": "sm-2026-11-13-funcao-hepatica",
+    "examType": "funcao_hepatica",
+    "collectedAt": "2026-11-13",
+    "labName": "Sao Marcos",
+    "items": [
+      {
+        "itemKey": "tgo_ast",
+        "itemName": "TGO (AST)",
+        "panelKey": "funcao_hepatica",
+        "valueType": "numeric",
+        "valueNumeric": 18,
+        "unit": "U/L",
+        "reference": { "type": "range", "min": 13, "max": 39, "minInclusive": true, "maxInclusive": true }
+      },
+      {
+        "itemKey": "tgp_alt",
+        "itemName": "TGP (ALT)",
+        "panelKey": "funcao_hepatica",
+        "valueType": "numeric",
+        "valueNumeric": 14,
+        "unit": "U/L",
+        "reference": { "type": "range", "min": 7, "max": 52, "minInclusive": true, "maxInclusive": true }
+      }
+    ]
+  },
+  {
+    "id": "sm-2026-11-13-hormonios",
+    "examType": "hormonios",
+    "collectedAt": "2026-11-13",
+    "labName": "Sao Marcos",
+    "items": [
+      {
+        "itemKey": "tsh_ultrassensivel",
+        "itemName": "TSH Ultrassensivel",
+        "panelKey": "tireoide",
+        "valueType": "numeric",
+        "valueNumeric": 0.7,
+        "unit": "uUI/mL",
+        "reference": { "type": "range", "min": 0.38, "max": 5.33, "minInclusive": true, "maxInclusive": true }
+      }
+    ]
+  },
+  {
     "id": "sm-2026-08-28-hemograma",
     "examType": "hemograma",
     "collectedAt": "2026-08-28",

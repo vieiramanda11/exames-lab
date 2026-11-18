@@ -52,7 +52,7 @@ export function formatDate(isoDate: string): string {
 }
 
 export function formatNumeric(value: number): string {
-  return new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 }).format(value);
+  return new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 4 }).format(value);
 }
 
 export function formatReference(item: ExamItem): string {
@@ -153,16 +153,121 @@ export function groupReportsByExamType(reports: DashboardReport[]): GroupedExam[
   const map = new Map<string, DashboardReport[]>();
 
   for (const report of reports) {
-    const key = report.examType;
+    const key = canonicalExamType(report.examType);
     const current = map.get(key) ?? [];
     current.push(report);
     map.set(key, current);
   }
 
-  return [...map.entries()].map(([examType, groupedReports]) => ({
-    examType,
-    reports: groupedReports.sort((a, b) => a.collectedAt.localeCompare(b.collectedAt)),
-  }));
+  return [...map.entries()].map(([examType, groupedReports]) => {
+    const reportsByCollection = new Map<string, DashboardReport>();
+
+    for (const report of groupedReports) {
+      const collectionKey = `${report.collectedAt}\u0000${report.labName}`;
+      const current = reportsByCollection.get(collectionKey);
+
+      if (!current) {
+        reportsByCollection.set(collectionKey, report);
+        continue;
+      }
+
+      const itemsByKey = new Map(current.items.map((item) => [canonicalItemKey(item.itemKey), item]));
+      for (const item of report.items) {
+        itemsByKey.set(canonicalItemKey(item.itemKey), item);
+      }
+
+      reportsByCollection.set(collectionKey, {
+        ...current,
+        id: `${current.id}:${report.id}`,
+        reportedAt: report.reportedAt ?? current.reportedAt,
+        items: [...itemsByKey.values()],
+      });
+    }
+
+    return {
+      examType,
+      reports: [...reportsByCollection.values()].sort((a, b) => a.collectedAt.localeCompare(b.collectedAt)),
+    };
+  });
+}
+
+const EXAM_TYPE_ALIASES: Record<string, string> = {
+  vitamina_b12: "vitaminas",
+  vitamina_d: "vitaminas",
+};
+
+export function canonicalExamType(examType: string): string {
+  return EXAM_TYPE_ALIASES[examType] ?? examType;
+}
+
+const ITEM_KEY_ALIASES: Record<string, string> = {
+  alt: "tgp",
+  ast: "tgo",
+  basofilos: "basofilos_abs",
+  basofilos_absoluto: "basofilos_abs",
+  basofilos_percentual: "basofilos_pct",
+  bastoes: "bastoes_abs",
+  blastos: "blastos_abs",
+  colesterol_nao_hdl: "nao_hdl_c",
+  contagem_plaquetas: "plaquetas",
+  eosinofilos: "eosinofilos_abs",
+  eosinofilos_absoluto: "eosinofilos_abs",
+  eosinofilos_percentual: "eosinofilos_pct",
+  glicemia_jejum: "glicose",
+  hdl: "colesterol_hdl",
+  ldl: "colesterol_ldl",
+  linfocito_atipico: "linfocitos_atipicos_abs",
+  linfocito_atipico_abs: "linfocitos_atipicos_abs",
+  linfocito_atipico_pct: "linfocitos_atipicos_pct",
+  linfocitos: "linfocitos_abs",
+  linfocitos_absoluto: "linfocitos_abs",
+  linfocitos_percentual: "linfocitos_pct",
+  metamielocitos: "metamielocitos_abs",
+  mielocitos: "mielocitos_abs",
+  monocitos: "monocitos_abs",
+  monocitos_absoluto: "monocitos_abs",
+  monocitos_percentual: "monocitos_pct",
+  mpv: "vpm",
+  neutrofilos_absoluto: "neutrofilos_abs",
+  neutrofilos_percentual: "neutrofilos_pct",
+  plaquetas: "plaquetas",
+  promielocitos: "promielocitos_abs",
+  rdw_cv: "rdw",
+  segmentados: "neutrofilos_abs",
+  segmentados_abs: "neutrofilos_abs",
+  segmentados_pct: "neutrofilos_pct",
+  trigliceridios: "triglicerides",
+  vldl: "colesterol_vldl",
+};
+
+export function canonicalItemKey(itemKey: string): string {
+  return ITEM_KEY_ALIASES[itemKey] ?? itemKey;
+}
+
+export function findReportItem(report: DashboardReport, itemKey: string): ExamItem | undefined {
+  const canonicalKey = canonicalItemKey(itemKey);
+  return report.items.find((item) => canonicalItemKey(item.itemKey) === canonicalKey);
+}
+
+/**
+ * Builds a complete panel catalog from every collection. The newest label,
+ * unit and reference win, while older-only measurements remain available.
+ * Known extractor aliases are merged so equivalent measurements do not split
+ * into separate rows and incomplete timelines.
+ */
+export function collectReportItems(reports: DashboardReport[]): ExamItem[] {
+  const itemsByKey = new Map<string, ExamItem>();
+
+  for (const report of reports.toReversed()) {
+    for (const item of report.items) {
+      const itemKey = canonicalItemKey(item.itemKey);
+      if (!itemsByKey.has(itemKey)) {
+        itemsByKey.set(itemKey, { ...item, itemKey });
+      }
+    }
+  }
+
+  return [...itemsByKey.values()];
 }
 
 export function groupSharedReportsByOwner(reports: DashboardReport[]): SharedOwnerGroup[] {
@@ -225,7 +330,7 @@ export function buildTimeline(selectedExamGroup: GroupedExam | undefined, select
 
   return selectedExamGroup.reports
     .map((report) => {
-      const item = report.items.find((entry) => entry.itemKey === selectedItemKey);
+      const item = findReportItem(report, selectedItemKey);
       if (!item || item.valueType !== "numeric") {
         return null;
       }
@@ -301,7 +406,7 @@ export function detectReferenceDivergence(timeline: TimelineEntry[]): boolean {
 
 export function summarizeReferenceForItem(reports: DashboardReport[], itemKey: string): string {
   const references = reports
-    .map((report) => report.items.find((entry) => entry.itemKey === itemKey))
+    .map((report) => findReportItem(report, itemKey))
     .filter((entry): entry is ExamItem => Boolean(entry))
     .map((entry) => formatReference(entry));
 

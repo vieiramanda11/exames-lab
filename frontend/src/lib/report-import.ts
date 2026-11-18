@@ -150,15 +150,38 @@ export function hydrateReports(reports: ExamReportInput[]): ExamReport[] {
     .map((report) => ({
       ...report,
       items: report.items.map((item) => {
-        const evaluation = evaluateItem(item);
+        const normalizedItem = normalizeMillions(item);
+        const evaluation = evaluateItem(normalizedItem);
         return {
-          ...item,
+          ...normalizedItem,
           status: evaluation.status,
           isOutOfRange: evaluation.isOutOfRange,
         };
       }),
     }))
     .sort((a, b) => a.collectedAt.localeCompare(b.collectedAt));
+}
+
+function normalizeMillions(item: ExamItemInput): ExamItemInput {
+  if (item.valueType !== "numeric" || !/10\^?6|milh(?:a|õ|o)/i.test(item.unit ?? "")) {
+    return item;
+  }
+
+  const reference =
+    item.reference.type === "range"
+      ? {
+          ...item.reference,
+          min: typeof item.reference.min === "number" ? item.reference.min * 1e6 : undefined,
+          max: typeof item.reference.max === "number" ? item.reference.max * 1e6 : undefined,
+        }
+      : item.reference;
+
+  return {
+    ...item,
+    unit: "/µL",
+    valueNumeric: item.valueNumeric * 1e6,
+    reference,
+  };
 }
 
 export function parseImportedReports(input: unknown): ExamReport[] {

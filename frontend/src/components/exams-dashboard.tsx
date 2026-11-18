@@ -4,7 +4,9 @@ import {
   buildAbsoluteRefBand,
   buildTimeline,
   buildTrendSummary,
+  collectReportItems,
   detectReferenceDivergence,
+  findReportItem,
   formatDate,
   formatNumeric,
   groupSharedReportsByOwner,
@@ -348,8 +350,7 @@ export function ExamsDashboard({ staticJsonUrl }: { staticJsonUrl?: string } = {
   const shouldChooseSharedOwner = scope === "shared" && hasSharedReports && !activeSharedGroup;
 
   const availableItems = useMemo(() => {
-    const firstReport = selectedExamGroup?.reports[0];
-    return firstReport?.items ?? [];
+    return collectReportItems(selectedExamGroup?.reports ?? []);
   }, [selectedExamGroup]);
 
   const [selectedItemKey, setSelectedItemKey] = useState(availableItems[0]?.itemKey ?? "");
@@ -842,7 +843,7 @@ export function ExamsDashboard({ staticJsonUrl }: { staticJsonUrl?: string } = {
               type="button"
               onClick={() => {
                 setSelectedExamType(group.examType);
-                const fallbackItem = group.reports[0]?.items[0]?.itemKey;
+                const fallbackItem = collectReportItems(group.reports)[0]?.itemKey;
                 if (fallbackItem) {
                   setSelectedItemKey(fallbackItem);
                 }
@@ -1048,7 +1049,7 @@ export function ExamsDashboard({ staticJsonUrl }: { staticJsonUrl?: string } = {
                     <p className="text-xs text-slate-500">{item.unit ?? "sem unidade"}</p>
                   </td>
                   {selectedExamGroup.reports.map((report) => {
-                    const reportItem = report.items.find((entry) => entry.itemKey === item.itemKey);
+                    const reportItem = findReportItem(report, item.itemKey);
                     if (!reportItem) {
                       return (
                         <td key={`${report.id}-${item.itemKey}`} className="px-4 py-3 text-slate-400">
